@@ -1,0 +1,504 @@
+/**
+ * Keeps the glass on a page up to date: watches the page, draws what changed of it, follows what
+ * moves, and has the glass over it drawn in the same frame. There is one per page.
+ */
+
+import { Live } from "../capture/live";
+import { forgetDrawing, whenPicturesLoad } from "../capture/pictures";
+import { Space, SpaceMap } from "../capture/spaces";
+import { forgetFonts } from "../capture/text";
+import { Tiles } from "../capture/tiles";
+import type { TileGlass } from "../capture/tiles";
+import { Walk } from "../capture/walk";
+import type { Role } from "../capture/walk";
+import { overlaps } from "../capture/css";
+import { backdropArea, pageDensity } from "../optics/area";
+import type { Box } from "../optics/area";
+import { spaceSize } from "../render/page";
+import type { Layer, SurfaceFrame } from "../render/page";
+import { Renderer } from "../render/renderer";
+import { Loop } from "./loop";
+import { addStyles } from "./styles";
+import { placeOf, Surface } from "./surface";
+import type { Covered, SurfaceOptions } from "./surface";
+
+/** Moves something on by `dt` seconds. True while it hasn't come to rest. */
+export type Ticker = (dt: number, now: number) => boolean;
+
+/** How often glass that adapts looks at what is behind it. */
+const meterEvery = 250;
+/** Pixels of page drawn around glass that moves by itself, so it isn't drawn again every frame. */
+const roam = 96;
+/** The loop goes on this long after the last sign of movement: until the glass has seen the end. */
+const linger = meterEvery + 50;
+/** What an animation may change without its element having to be drawn again. */
+const followable = /^(transform|translate|scale|opacity|offset|computedOffset|easing|composite)$/;
+
+export class Engine {
+  readonly #renderer = new Renderer(
+    () => {
+      this.#tiles.reset();
+      this.#live.reset();
+      this.invalidate();
+    },
+    () => this.invalidate(),
+  );
+  /** Holds the colour behind the page, for the browser to work out what a `var()` in it means. */
+  readonly #behind = document.createElement("style");
+  /** What plays under glass. */
+  readonly #live = new Live(this.#renderer, () => this.wake());
+  readonly #tiles = new Tiles(this.#renderer, this.#live);
+  readonly #surfaces = new Map<Element, Surface>();
+  readonly #tickers = new Set<Ticker>();
+  /** What a lens treats differently from the rest of the page. */
+  readonly roles = new Map<Element, Role>();
+  readonly #spaces = new SpaceMap();
+  /** Elements this library moves: their own style changes are no news. */
+  readonly #driven = new Map<Element, number>();
+  readonly #animated = new Set<Element>();
+  readonly #followable = new WeakMap<AnimationEffect, boolean>();
+  #dirty = true;
+  #restyle = true;
+  #hover: Element | null = null;
+  #prevHover: Element | null = null;
+  #hoverDirty = false;
+  #layers: Layer[] = [];
+  #order: Space[] = [];
+  #spacesBuffer = new Float32Array(0);
+  #shown = "";
+  #awakeUntil = 0;
+  #meteredAt = 0;
+  #animating = false;
+  #waiting: (() => void)[] = [];
+  readonly #sizes = new ResizeObserver(() => this.invalidate());
+  /** After `#sizes`, so it draws knowing of them. */
+  readonly #loop = new Loop(
+    (now, dt) => {
+      for (const ticker of this.#tickers) if (!ticker(dt, now)) this.#tickers.delete(ticker);
+    },
+    (now, dt) => this.#draw(now, dt),
+  );
+
+  constructor() {
+    addStyles();
+    this.#behind.setAttribute("data-lg-ignore", "");
+    document.head.append(this.#behind);
+    this.backdrop = "Canvas";
+    whenPicturesLoad(() => this.invalidate());
+    this.#watch();
+  }
+
+  /** The colour behind a page that paints none, as in a see-through window. */
+  set backdrop(color: string) {
+    this.#behind.style.color = color;
+    this.invalidate();
+  }
+
+  add(host: HTMLElement, options: SurfaceOptions = {}, above = false): Surface {
+    const surface = new Surface(host, options, above);
+    this.#surfaces.set(host, surface);
+    this.#sizes.observe(host);
+    this.#renderer.addSurface(surface.id, surface.canvas);
+    this.invalidate();
+    return surface;
+  }
+
+  remove(surface: Surface): void {
+    this.#surfaces.delete(surface.host);
+    this.#sizes.unobserve(surface.host);
+    this.#renderer.removeSurface(surface.id);
+    surface.detach();
+    // Nothing draws any more, so nothing else would let go of the videos.
+    if (this.#surfaces.size === 0) this.#live.reset();
+    this.invalidate();
+  }
+
+  surfaceOf(element: Element): Surface | undefined {
+    return this.#surfaces.get(element);
+  }
+
+  /** Runs with every frame until it is at rest. */
+  animate(ticker: Ticker): void {
+    this.#tickers.add(ticker);
+    this.wake();
+  }
+
+  /** Follows an element that this library moves, without drawing it again. */
+  drive(element: Element): () => void {
+    const holders = this.#driven.get(element) ?? 0;
+    this.#driven.set(element, holders + 1);
+    this.#spaces.moving.add(element);
+    if (holders === 0) this.invalidate();
+    return () => {
+      const left = this.#driven.get(element)! - 1;
+      this.#driven.set(element, left);
+      if (left > 0) return;
+      this.#driven.delete(element);
+      this.#spaces.moving.delete(element);
+      this.#spaces.forget(element);
+      this.invalidate();
+    };
+  }
+
+  /** Resolves once everything asked for so far is on screen. */
+  drawn(): Promise<void> {
+    this.invalidate();
+    return new Promise((resolve) => this.#waiting.push(resolve));
+  }
+
+  /** Something on the page looks different. */
+  invalidate(): void {
+    this.#dirty = this.#restyle = true;
+    this.wake();
+  }
+
+  wake(): void {
+    this.#awakeUntil = performance.now() + linger;
+    if (this.#surfaces.size > 0 && document.visibilityState === "visible") this.#loop.wake();
+  }
+
+  // ---- What can change ----
+
+  #watch(): void {
+    const changed = () => this.invalidate();
+    const moved = () => this.wake();
+    const everywhere = { capture: true, passive: true } as const;
+    addEventListener("scroll", moved, everywhere);
+    const resized = () => {
+      this.#spaces.forgetAll();
+      this.invalidate();
+    };
+    addEventListener("resize", resized);
+    // A window that goes to another display may keep its size.
+    const denser = () => {
+      const here = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+      here.addEventListener("change", () => (denser(), resized()), { once: true });
+    };
+    denser();
+    // Hovering, pressing and focusing restyle elements without a trace in the DOM.
+    document.addEventListener(
+      "pointerover",
+      ({ buttons, target }) => {
+        if (buttons !== 0) return;
+        this.#hover = target instanceof Element ? target : null;
+        this.#hoverDirty = true;
+        this.wake();
+      },
+      everywhere,
+    );
+    for (const event of [
+      "pointerdown",
+      "pointerup",
+      "focusin",
+      "focusout",
+      "input",
+      "change",
+      "toggle",
+    ])
+      addEventListener(event, changed, everywhere);
+    for (const event of [
+      "transitionrun",
+      "animationstart",
+      "transitionend",
+      "transitioncancel",
+      "animationend",
+    ])
+      addEventListener(
+        event,
+        () => {
+          this.#animating = true;
+          changed();
+        },
+        everywhere,
+      );
+    // Loading is told to the document, never to the window.
+    for (const event of ["load", "loadeddata", "emptied"])
+      document.addEventListener(event, changed, everywhere);
+    document.addEventListener("visibilitychange", changed);
+    document.fonts.addEventListener("loadingdone", () => {
+      forgetFonts();
+      this.#spaces.forgetAll();
+      this.invalidate();
+    });
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", changed);
+    new MutationObserver((records) => this.#mutated(records)).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+  }
+
+  #mutated(records: readonly MutationRecord[]): void {
+    let changed = false;
+    for (const { target, type, attributeName, addedNodes, removedNodes } of records) {
+      if (type === "attributes") {
+        const element = target as Element;
+        if (element.hasAttribute("data-lg-ignore") || attributeName?.startsWith("data-lg-"))
+          continue;
+        if (attributeName === "style" && this.#driven.has(element)) continue;
+      } else if (type === "childList") {
+        // Setting `textContent`, as React does for plain text, takes the canvas out as well.
+        const surface = this.#surfaces.get(target as Element);
+        if (surface && !surface.canvas.isConnected) surface.attach();
+        let allOurs = true;
+        for (let i = 0; i < addedNodes.length; i++) {
+          const node = addedNodes[i]!;
+          if (!(node instanceof Element) || !node.hasAttribute("data-lg-ignore")) {
+            allOurs = false;
+            break;
+          }
+        }
+        if (allOurs) {
+          for (let i = 0; i < removedNodes.length; i++) {
+            const node = removedNodes[i]!;
+            if (!(node instanceof Element) || !node.hasAttribute("data-lg-ignore")) {
+              allOurs = false;
+              break;
+            }
+          }
+        }
+        if (allOurs) continue;
+      }
+      this.#spaces.forget(target);
+      forgetDrawing(target);
+      changed = true;
+    }
+    if (!changed) return;
+    // A change may have started an animation that sends no events.
+    this.#animating = true;
+    this.invalidate();
+  }
+
+  /** Finds what the browser animates. Slides and fades are followed, the rest is drawn again. */
+  #findAnimated(): void {
+    this.#animating = false;
+    const before = this.#animated.size;
+    const found = new Set<Element>();
+    for (const animation of document.getAnimations()) {
+      const { effect } = animation;
+      if (animation.playState !== "running" || !(effect instanceof KeyframeEffect)) continue;
+      const { target } = effect;
+      if (!target || effect.pseudoElement || target.closest("[data-lg-ignore]")) continue;
+      this.#animating = true;
+      let followed = this.#followable.get(effect);
+      if (followed === undefined) {
+        followed = effect
+          .getKeyframes()
+          .every(
+            (frame) =>
+              Object.keys(frame).every((name) => followable.test(name)) &&
+              !/rotate|skew|matrix|3d/.test(String(frame.transform)),
+          );
+        this.#followable.set(effect, followed);
+      }
+      // Drawn on its own, so what is around it isn't drawn again with it.
+      if (!target.matches("svg *")) found.add(target);
+      if (!followed && this.#underGlass(target)) this.#dirty = true;
+    }
+    for (const element of this.#animated)
+      if (!found.has(element)) {
+        this.#animated.delete(element);
+        if (!this.#driven.has(element)) this.#spaces.moving.delete(element);
+        this.#spaces.forget(element);
+        this.#dirty = true;
+      }
+    for (const element of found)
+      if (!this.#animated.has(element)) {
+        this.#animated.add(element);
+        this.#spaces.moving.add(element);
+        this.#spaces.forget(element);
+        this.#dirty = true;
+      }
+    if (before !== this.#animated.size) this.#dirty = true;
+  }
+
+  /** Whether what was drawn for glass still is all it shows, as it stays in view or scrolls along. */
+  #covers(drawn: Covered, now: Box): boolean {
+    const holds = (x: number, y: number) =>
+      now.x >= x &&
+      now.y >= y &&
+      now.x + now.width <= x + drawn.width &&
+      now.y + now.height <= y + drawn.height;
+    return (
+      holds(drawn.x, drawn.y) ||
+      holds(drawn.x + drawn.scrollX - scrollX, drawn.y + drawn.scrollY - scrollY)
+    );
+  }
+
+  #underGlass(element: Element): boolean {
+    const rect = element.getBoundingClientRect();
+    const margin = 100;
+    for (const surface of this.#surfaces.values()) {
+      const { x, y, width, height, scaleX, scaleY } = surface.place;
+      if (
+        overlaps(rect, {
+          x: x - margin,
+          y: y - margin,
+          width: width * scaleX + 2 * margin,
+          height: height * scaleY + 2 * margin,
+        })
+      )
+        return true;
+    }
+    return false;
+  }
+
+  #affectsGlass(element: Element | null): boolean {
+    return (
+      element !== null &&
+      element.isConnected &&
+      (element.closest("[data-lg-surface]") !== null || this.#underGlass(element))
+    );
+  }
+
+  // ---- A frame ----
+
+  #draw(now: number, dt: number): boolean {
+    if (this.#surfaces.size === 0 || document.visibilityState !== "visible") return false;
+    if (!this.#renderer.ready) return this.#tickers.size > 0 || !this.#renderer.lost;
+    if (this.#animating) this.#findAnimated();
+
+    const pixelRatio = devicePixelRatio;
+    const meter = now - this.#meteredAt > meterEvery;
+    if (meter) this.#meteredAt = now;
+    let settled = true;
+    const frames: SurfaceFrame[] = [];
+    const glass = new Map<Element, TileGlass>();
+    const byId = new Map<number, TileGlass>();
+    const view = { x: -64, y: -64, width: innerWidth + 128, height: innerHeight + 128 };
+    const surfaces = [...this.#surfaces.values()];
+    for (const [id, luma] of this.#renderer.measured())
+      for (const surface of surfaces) if (surface.id === id) surface.luma = luma;
+    // Reading comes first and writing after, so the page isn't laid out again in between.
+    for (const surface of surfaces) surface.place = placeOf(surface.host);
+    if (this.#hoverDirty) {
+      if (this.#affectsGlass(this.#hover) || this.#affectsGlass(this.#prevHover))
+        this.#dirty = this.#restyle = true;
+      this.#prevHover = this.#hover;
+      this.#hoverDirty = false;
+    }
+    if (this.#restyle) {
+      for (const surface of surfaces) surface.restyle();
+      this.#restyle = false;
+    }
+    for (const space of this.#spaces.used) space.measure();
+    for (const surface of surfaces) {
+      if (!surface.settle(dt)) settled = false;
+      const look = surface.looks(pixelRatio);
+      const box = surface.position(look, pixelRatio);
+      if (!look || !box) continue;
+      const { place } = surface;
+      const frame: SurfaceFrame = {
+        id: surface.id,
+        x: place.x + box.x * place.scaleX,
+        y: place.y + box.y * place.scaleY,
+        scaleX: place.scaleX,
+        scaleY: place.scaleY,
+        width: box.width,
+        height: box.height,
+        originX: -box.x,
+        originY: -box.y,
+        recipe: look.recipe,
+        dark: surface.darkness > 0.5,
+        shapes: look.shapes,
+        melt: look.melt ?? 0,
+        soft: look.soft ?? 0,
+        meter: meter && surface.adapts,
+      };
+      const region = backdropArea(frame, pixelRatio);
+      if (!overlaps(region, view)) continue;
+      frames.push(frame);
+      const escaped = surface.covered !== undefined && !this.#covers(surface.covered, region);
+      if (escaped) this.#dirty = true;
+      const room = escaped ? roam : 0;
+      const entry = {
+        id: surface.id,
+        region: {
+          x: region.x - room,
+          y: region.y - room,
+          width: region.width + 2 * room,
+          height: region.height + 2 * room,
+        },
+        density: pageDensity(look.recipe, pixelRatio),
+      };
+      glass.set(surface.host, entry);
+      byId.set(surface.id, entry);
+    }
+
+    const shown = frames.map((frame) => frame.id).join();
+    const strayed = [...this.#spaces.used].some((space) => space.strayed);
+    if (this.#dirty || strayed || shown !== this.#shown) {
+      this.#dirty = false;
+      this.#shown = shown;
+      for (const surface of surfaces) {
+        const region = byId.get(surface.id)?.region;
+        surface.covered = region && { ...region, scrollX, scrollY };
+      }
+      this.#drawPage(glass, byId, pixelRatio);
+    }
+    const needed = this.#order.length * spaceSize;
+    if (this.#spacesBuffer.length < needed) this.#spacesBuffer = new Float32Array(needed);
+    const spaces = this.#spacesBuffer.subarray(0, needed);
+    for (let index = 0; index < this.#order.length; index++) {
+      const { x, y, scaleX, scaleY, opacity } = this.#order[index]!;
+      const offset = index * spaceSize;
+      spaces[offset] = x;
+      spaces[offset + 1] = y;
+      spaces[offset + 2] = scaleX;
+      spaces[offset + 3] = scaleY;
+      spaces[offset + 4] = opacity;
+    }
+    for (const surface of surfaces) surface.put();
+    this.#live.send();
+    this.#renderer.draw(pixelRatio, spaces, this.#layers, frames);
+    for (const done of this.#waiting.splice(0)) done();
+    return (
+      this.#tickers.size > 0 ||
+      this.#animating ||
+      this.#live.restless ||
+      this.#renderer.measuring ||
+      !settled ||
+      now < this.#awakeUntil
+    );
+  }
+
+  #drawPage(
+    glass: ReadonlyMap<Element, TileGlass>,
+    byId: ReadonlyMap<number, TileGlass>,
+    pixelRatio: number,
+  ): void {
+    this.#spaces.begin();
+    const walk = new Walk({
+      root: document.documentElement,
+      spaces: this.#spaces,
+      glass,
+      roles: this.roles,
+      backdrop: getComputedStyle(this.#behind).color,
+    });
+    const entries = walk.run();
+    this.#live.watch(walk.live);
+    this.#order = [];
+    const places = new Map<Space, number>();
+    this.#layers = this.#tiles.layers(
+      entries,
+      byId,
+      (space) => {
+        let place = places.get(space);
+        if (place === undefined) {
+          place = this.#order.push(space) - 1;
+          places.set(space, place);
+        }
+        return place;
+      },
+      pixelRatio,
+    );
+  }
+}
+
+let engine: Engine | undefined;
+
+/** The page's engine. It starts with the first glass. */
+export function theEngine(): Engine {
+  return (engine ??= new Engine());
+}

@@ -1,0 +1,28 @@
+{
+  "name": "liquid-glass-workspace",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "prepare": "vp config --no-agent",
+    "dev": "npm run dev --workspace=apps/lab",
+    "check": "vp check",
+    "fmt": "vp fmt",
+    "lint": "vp lint",
+    "build": "npm run build --workspace=packages/liquid-glass && npm run build --workspace=apps/lab"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "vite-plus": "1.11.1"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
