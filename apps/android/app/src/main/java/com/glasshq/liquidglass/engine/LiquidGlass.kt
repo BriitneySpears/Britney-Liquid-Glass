@@ -279,8 +279,10 @@ fun GlassSurface(
                 )
 
                 if (sx != 1f || sy != 1f || oxDp != 0f || oyDp != 0f) {
+                    val oxPx = oxDp * density
+                    val oyPx = oyDp * density
                     withTransform({
-                        translate(oxDp * density, oyDp * density)
+                        translate(oxPx, oyPx)
                         scale(sx, sy, Offset(size.width / 2f, size.height / 2f))
                     }) {
                         this@drawWithContent.drawContent()

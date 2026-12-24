@@ -10,6 +10,8 @@ const paths = {
   plus: "M12 4v16M4 12h16",
   close: "M6 6l12 12M18 6 6 18",
   check: "M4.5 12.5 9.5 17.5 19.5 6.5",
+  chevronLeft: "M15 6l-6 6 6 6",
+  chevronRight: "M9 6l6 6-6 6",
 };
 
 export type IconName = keyof typeof paths;

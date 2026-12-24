@@ -56,12 +56,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glasshq.liquidglass.controls.GlassColorPicker
+import com.glasshq.liquidglass.controls.GlassDatePicker
 import com.glasshq.liquidglass.controls.GlassFormSheetOverlay
 import com.glasshq.liquidglass.controls.GlassSegmented
 import com.glasshq.liquidglass.controls.GlassSlider
 import com.glasshq.liquidglass.controls.GlassSwitch
 import com.glasshq.liquidglass.controls.GlassTabBar
 import com.glasshq.liquidglass.controls.GlassTabItem
+import com.glasshq.liquidglass.controls.GlassTimePicker
 import com.glasshq.liquidglass.controls.GlassToolbar
 import com.glasshq.liquidglass.controls.GlassToolbarButton
 import com.glasshq.liquidglass.controls.GlassToolbarSeparator
@@ -74,6 +77,7 @@ import com.glasshq.liquidglass.engine.GlassRadius
 import com.glasshq.liquidglass.engine.GlassSurface
 import com.glasshq.liquidglass.engine.GlassThemeConfig
 import com.glasshq.liquidglass.engine.LocalGlassTheme
+import java.time.LocalDate
 
 enum class ComponentDemo(val label: String) {
     Everything("Everything"),
@@ -85,6 +89,9 @@ enum class ComponentDemo(val label: String) {
     Switch("Switch"),
     Slider("Slider"),
     Surface("Surface"),
+    ColorPicker("Color picker"),
+    DatePicker("Date picker"),
+    TimePicker("Time picker"),
     FormSheet("Form sheet")
 }
 
@@ -155,6 +162,9 @@ fun LabScreen() {
                     SwitchesDemo(tint)
                     SlidersDemo(tint)
                     SurfacesDemo(tint)
+                    ColorPickerDemo(tint)
+                    DatePickerDemo(tint)
+                    TimePickerDemo(tint)
                     FormSheetTrigger(tint, savedNote) { sheetOpen = true }
                 }
                 ComponentDemo.Button -> ButtonsDemo(tint)
@@ -165,6 +175,9 @@ fun LabScreen() {
                 ComponentDemo.Switch -> SwitchesDemo(tint)
                 ComponentDemo.Slider -> SlidersDemo(tint)
                 ComponentDemo.Surface -> SurfacesDemo(tint)
+                ComponentDemo.ColorPicker -> ColorPickerDemo(tint)
+                ComponentDemo.DatePicker -> DatePickerDemo(tint)
+                ComponentDemo.TimePicker -> TimePickerDemo(tint)
                 ComponentDemo.FormSheet -> FormSheetTrigger(tint, savedNote) { sheetOpen = true }
             }
         }
@@ -453,6 +466,41 @@ private fun SurfacesDemo(tint: Color?) {
             Text("150 × 110", fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
     }
+}
+
+@Composable
+private fun ColorPickerDemo(tint: Color?) {
+    var color by remember { mutableStateOf(Color(0xFF0088FF)) }
+    GlassColorPicker(
+        color = color,
+        onColorChange = { color = it },
+        tint = tint
+    )
+}
+
+@Composable
+private fun DatePickerDemo(tint: Color?) {
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    GlassDatePicker(
+        selectedDate = date,
+        onSelectDate = { date = it },
+        tint = tint
+    )
+}
+
+@Composable
+private fun TimePickerDemo(tint: Color?) {
+    var hour by remember { mutableIntStateOf(14) }
+    var minute by remember { mutableIntStateOf(30) }
+    GlassTimePicker(
+        hour = hour,
+        minute = minute,
+        onTimeChange = { nextH, nextM ->
+            hour = nextH
+            minute = nextM
+        },
+        tint = tint
+    )
 }
 
 @Composable

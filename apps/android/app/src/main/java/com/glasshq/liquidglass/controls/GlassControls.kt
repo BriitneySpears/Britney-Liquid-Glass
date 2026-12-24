@@ -1010,8 +1010,10 @@ fun GlassTabBar(
                         val clip = Path().apply { addRoundRect(clipRect) }
                         clipPath(clip) {
                             val mag = 1f + 0.16f * glassAmt
+                            val cxPx = cxDp * density
+                            val cyPx = cyDp * density
                             withTransform({
-                                scale(mag, mag, Offset(cxDp * density, cyDp * density))
+                                scale(mag, mag, Offset(cxPx, cyPx))
                             }) {
                                 this@drawWithContent.drawContent()
                             }

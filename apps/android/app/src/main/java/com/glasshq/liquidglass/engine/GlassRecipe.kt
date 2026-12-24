@@ -252,7 +252,7 @@ object GlassRecipe {
         this[RIM_HEIGHT] = 1f
         this[RIM_SPREAD] = (2f * PIf) / 3f
         this[RIM_OFFSET] = -2f / max(pixelRatio, 1f)
-        val rimTmp = none().also { applyRim(it, pixelRatio) }
+        val rimTmp = GlassRecipe.none().also { applyRim(it, pixelRatio) }
         this[RIM_BIAS] = rimTmp[RIM_BIAS]
         this[HIGHLIGHT] = 1f
         this[HIGHLIGHT_SPREAD] = highlightSpread(side)

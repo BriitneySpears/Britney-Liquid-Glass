@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -53,22 +55,51 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glasshq.liquidglass.engine.GlassButton
 import com.glasshq.liquidglass.engine.GlassRadius
 import com.glasshq.liquidglass.engine.GlassSurface
 import com.glasshq.liquidglass.engine.LocalGlassTheme
+import java.time.LocalDate
 import kotlin.math.roundToInt
+
+private enum class SheetPicker {
+    Color,
+    Date,
+    Time
+}
+
+private data class EventColorPreset(val name: String, val color: Color)
+
+private val EVENT_COLOR_PRESETS = listOf(
+    EventColorPreset("Blue", Color(0xFF0088FF)),
+    EventColorPreset("Purple", Color(0xFFAF52DE)),
+    EventColorPreset("Pink", Color(0xFFFF2D55)),
+    EventColorPreset("Red", Color(0xFFFF3B30)),
+    EventColorPreset("Orange", Color(0xFFFF9500)),
+    EventColorPreset("Yellow", Color(0xFFFFCC00)),
+    EventColorPreset("Green", Color(0xFF34C759)),
+    EventColorPreset("Teal", Color(0xFF00C7BE))
+)
+
+private val SHORT_MONTHS = listOf(
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+)
+
+private fun pad2(v: Int): String = v.toString().padStart(2, '0')
 
 /**
  * iOS / iPadOS Form Sheet rendered inside the live Liquid Glass backdrop window:
  * - Slides up from below the screen with spring physics
  * - Docks full-width at the bottom on phones (`maxWidth < 600.dp`) with top rounded corners
  * - Floats centered on tablets (`maxWidth >= 600.dp`) with all 4 corners rounded
- * - Smoothly animates its height when switching Calendar tabs or toggling All-day
+ * - Includes expandable Color, Date, and Wheel Time pickers with smooth height morphing
  */
 @Composable
 fun GlassFormSheetOverlay(
@@ -79,16 +110,25 @@ fun GlassFormSheetOverlay(
 ) {
     val theme = LocalGlassTheme.current
     val isDark = theme.isDark()
-    val accent = tint ?: theme.defaultTint ?: Color(0xFF0088FF)
 
+    val today = remember { LocalDate.now() }
     var title by remember { mutableStateOf("Design Review") }
     var location by remember { mutableStateOf("Cupertino") }
     var calendarIdx by remember { mutableIntStateOf(1) } // 0=Personal, 1=Work, 2=Shared
+    var eventColor by remember { mutableStateOf(EVENT_COLOR_PRESETS[0].color) }
+
+    var selectedDate by remember { mutableStateOf(today) }
+
     var allDay by remember { mutableStateOf(false) }
+    var hour by remember { mutableIntStateOf(14) }
+    var minute by remember { mutableIntStateOf(30) }
+    var activePicker by remember { mutableStateOf<SheetPicker?>(null) }
+
     var alertMinutes by remember { mutableFloatStateOf(15f) }
     var notes by remember { mutableStateOf("") }
 
     val calendars = remember { listOf("Personal", "Work", "Shared") }
+    val accent = tint ?: theme.defaultTint ?: eventColor
 
     if (visible) {
         BackHandler(onBack = onDismiss)
@@ -152,7 +192,7 @@ fun GlassFormSheetOverlay(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = {} // absorb clicks inside sheet
+                        onClick = {}
                     )
             ) {
                 GlassSurface(
@@ -168,6 +208,13 @@ fun GlassFormSheetOverlay(
                     val mutedColor = textColor.copy(alpha = 0.56f)
                     val groupBg = if (isDark) Color(0x28FFFFFF) else Color(0x88FFFFFF)
                     val dividerColor = textColor.copy(alpha = 0.1f)
+                    val pillBg = if (isDark) Color(0x24FFFFFF) else Color(0x12000000)
+
+                    val dateLabel = "${selectedDate.dayOfMonth} ${SHORT_MONTHS[selectedDate.monthValue - 1]} ${selectedDate.year}"
+                    val timeLabel = "${pad2(hour)}:${pad2(minute)}"
+                    val colorLabel = EVENT_COLOR_PRESETS.firstOrNull {
+                        it.color.toArgb() == eventColor.toArgb()
+                    }?.name ?: "Custom"
 
                     Column(
                         modifier = Modifier
@@ -220,7 +267,8 @@ fun GlassFormSheetOverlay(
                             GlassButton(
                                 onClick = {
                                     val clean = title.trim().ifEmpty { "Untitled" }
-                                    onSaved("$clean (${calendars[calendarIdx]})")
+                                    val whenText = if (allDay) "$dateLabel, All-day" else "$dateLabel, $timeLabel"
+                                    onSaved("$clean • $whenText (${calendars[calendarIdx]})")
                                     onDismiss()
                                 },
                                 modifier = Modifier.size(42.dp),
@@ -256,7 +304,137 @@ fun GlassFormSheetOverlay(
                             }
                         }
 
-                        // Calendar, All-day & Alert group
+                        // Color Picker group
+                        SheetGroup(groupBg) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Color", fontSize = 15.sp, color = textColor)
+                                SheetValuePill(
+                                    text = colorLabel,
+                                    active = activePicker == SheetPicker.Color,
+                                    accent = accent,
+                                    pillBg = pillBg,
+                                    textColor = textColor,
+                                    leadingDot = eventColor,
+                                    onClick = {
+                                        activePicker =
+                                            if (activePicker == SheetPicker.Color) null else SheetPicker.Color
+                                    }
+                                )
+                            }
+
+                            if (activePicker == SheetPicker.Color) {
+                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                GlassColorPicker(
+                                    color = eventColor,
+                                    onColorChange = { eventColor = it },
+                                    surface = false,
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp)
+                                )
+                            }
+                        }
+
+                        // Date, All-day & Time group
+                        SheetGroup(groupBg) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("All-day", fontSize = 15.sp, color = textColor)
+                                GlassSwitch(
+                                    checked = allDay,
+                                    onCheckedChange = { checked ->
+                                        allDay = checked
+                                        if (checked && activePicker == SheetPicker.Time) {
+                                            activePicker = null
+                                        }
+                                    },
+                                    tint = accent
+                                )
+                            }
+
+                            Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Date", fontSize = 15.sp, color = textColor)
+                                SheetValuePill(
+                                    text = dateLabel,
+                                    active = activePicker == SheetPicker.Date,
+                                    accent = accent,
+                                    pillBg = pillBg,
+                                    textColor = textColor,
+                                    onClick = {
+                                        activePicker =
+                                            if (activePicker == SheetPicker.Date) null else SheetPicker.Date
+                                    }
+                                )
+                            }
+
+                            if (activePicker == SheetPicker.Date) {
+                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                GlassDatePicker(
+                                    selectedDate = selectedDate,
+                                    onSelectDate = { selectedDate = it },
+                                    surface = false,
+                                    tint = accent,
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp)
+                                )
+                            }
+
+                            if (!allDay) {
+                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Time", fontSize = 15.sp, color = textColor)
+                                    SheetValuePill(
+                                        text = timeLabel,
+                                        active = activePicker == SheetPicker.Time,
+                                        accent = accent,
+                                        pillBg = pillBg,
+                                        textColor = textColor,
+                                        onClick = {
+                                            activePicker =
+                                                if (activePicker == SheetPicker.Time) null else SheetPicker.Time
+                                        }
+                                    )
+                                }
+
+                                if (activePicker == SheetPicker.Time) {
+                                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                    GlassTimePicker(
+                                        hour = hour,
+                                        minute = minute,
+                                        onTimeChange = { nextH, nextM ->
+                                            hour = nextH
+                                            minute = nextM
+                                        },
+                                        surface = false,
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Calendar & Alert group
                         SheetGroup(groupBg) {
                             Row(
                                 modifier = Modifier
@@ -272,23 +450,6 @@ fun GlassFormSheetOverlay(
                                     selectedIndex = calendarIdx,
                                     onSelect = { calendarIdx = it },
                                     modifier = Modifier.width(204.dp)
-                                )
-                            }
-
-                            Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("All-day", fontSize = 15.sp, color = textColor)
-                                GlassSwitch(
-                                    checked = allDay,
-                                    onCheckedChange = { allDay = it },
-                                    tint = tint
                                 )
                             }
 
@@ -319,7 +480,7 @@ fun GlassFormSheetOverlay(
                                         valueRange = 0f..60f,
                                         step = 15f,
                                         ticks = true,
-                                        tint = tint
+                                        tint = accent
                                     )
                                 }
                             }
@@ -359,6 +520,43 @@ fun GlassFormSheetOverlay(
 }
 
 @Composable
+private fun SheetValuePill(
+    text: String,
+    active: Boolean,
+    accent: Color,
+    pillBg: Color,
+    textColor: Color,
+    leadingDot: Color? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (active) accent else pillBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (leadingDot != null) {
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(leadingDot)
+                    .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+            )
+        }
+        Text(
+            text = text,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (active) Color.White else textColor
+        )
+    }
+}
+
+@Composable
 private fun SheetGroup(
     background: Color,
     content: @Composable () -> Unit
@@ -381,7 +579,7 @@ private fun SheetTextField(
     textColor: Color,
     mutedColor: Color,
     singleLine: Boolean = true,
-    minHeight: androidx.compose.ui.unit.Dp = 44.dp
+    minHeight: Dp = 44.dp
 ) {
     Box(
         modifier = Modifier

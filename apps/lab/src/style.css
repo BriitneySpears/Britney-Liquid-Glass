@@ -407,6 +407,58 @@ article {
   color: var(--quiet);
 }
 
+.sheet-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sheet-saved-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.sheet-value-pill {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  background: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.12));
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    transform 0.16s ease;
+  &:active {
+    transform: scale(0.96);
+  }
+  &[data-active="true"] {
+    color: #fff;
+    background: var(--event-accent, #0088ff);
+  }
+}
+
+.sheet-picker-panel {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sheet-picker-center {
+  align-items: center;
+}
+
+.sheet-picker-fill {
+  width: 100%;
+}
+
 /* The library has its controls' sizes for a mouse; the text and icons are the page's. */
 @media (pointer: fine) {
   :root:not([data-lg-sizes="touch"]) {

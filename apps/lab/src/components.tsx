@@ -2,8 +2,10 @@
 
 import {
   GlassButton,
+  GlassColorPicker,
   GlassContextMenu,
   GlassContextMenuTrigger,
+  GlassDatePicker,
   GlassGroup,
   GlassMenu,
   GlassMenuHeading,
@@ -23,13 +25,14 @@ import {
   GlassSwitch,
   GlassTab,
   GlassTabBar,
+  GlassTimePicker,
   GlassToolbar,
   GlassToolbarButton,
   GlassToolbarSeparator,
   GlassToolbarSpacer,
 } from "@glass-hq/liquid-glass/react";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
 
@@ -232,6 +235,60 @@ const Overlays: Component = ({ tint }) => {
   );
 };
 
+const ColorPicker: Component = ({ tint }) => {
+  const [color, setColor] = useState("#0088ff");
+  return <GlassColorPicker value={color} onValueChange={setColor} tint={tint} />;
+};
+
+const DatePicker: Component = ({ tint }) => {
+  const [date, setDate] = useState(() => new Date());
+  return <GlassDatePicker value={date} onValueChange={setDate} tint={tint} />;
+};
+
+const TimePicker: Component = ({ tint }) => {
+  const [hour, setHour] = useState(14);
+  const [minute, setMinute] = useState(30);
+  return (
+    <GlassTimePicker
+      hour={hour}
+      minute={minute}
+      onTimeChange={(nextH, nextM) => {
+        setHour(nextH);
+        setMinute(nextM);
+      }}
+      tint={tint}
+    />
+  );
+};
+
+const eventColorNames: Record<string, string> = {
+  "#0088ff": "Blue",
+  "#af52de": "Purple",
+  "#ff2d55": "Pink",
+  "#ff3b30": "Red",
+  "#ff9500": "Orange",
+  "#ffcc00": "Yellow",
+  "#34c759": "Green",
+  "#00c7be": "Teal",
+};
+
+const shortMonths = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+const pad2 = (value: number) => String(value).padStart(2, "0");
+
 const FormSheet: Component = ({ tint }) => {
   const dialog = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLFormElement>(null);
@@ -243,10 +300,19 @@ const FormSheet: Component = ({ tint }) => {
   const [title, setTitle] = useState("Design Review");
   const [location, setLocation] = useState("Cupertino");
   const [calendar, setCalendar] = useState("Work");
+  const [eventColor, setEventColor] = useState("#0088ff");
+  const [selectedDate, setSelectedDate] = useState(() => new Date());
+
   const [allDay, setAllDay] = useState(false);
+  const [hour, setHour] = useState(14);
+  const [minute, setMinute] = useState(30);
+  const [activePicker, setActivePicker] = useState<"color" | "date" | "time" | null>(null);
+
   const [alert, setAlert] = useState(15);
   const [notes, setNotes] = useState("");
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ label: string; color: string } | null>(null);
+
+  const accent = tint ?? eventColor;
 
   const openSheet = () => {
     window.clearTimeout(closeTimer.current);
@@ -292,17 +358,28 @@ const FormSheet: Component = ({ tint }) => {
 
   useLayoutEffect(() => () => window.clearTimeout(closeTimer.current), []);
 
+  const formattedDate = `${selectedDate.getDate()} ${shortMonths[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`;
+  const formattedTime = `${pad2(hour)}:${pad2(minute)}`;
+  const activeColorName =
+    eventColorNames[eventColor.toLowerCase()] ?? eventColor.toUpperCase();
+
   return (
     <div className="row">
       <GlassButton tint={tint} onClick={openSheet}>
         New Event
       </GlassButton>
-      {saved && <span className="saved-note">{saved}</span>}
+      {saved && (
+        <span className="saved-note sheet-saved">
+          <span className="sheet-saved-dot" style={{ background: saved.color }} />
+          {saved.label}
+        </span>
+      )}
       <dialog
         ref={dialog}
         className="form-sheet-dialog"
         data-phase={phase}
         aria-labelledby="form-sheet-title"
+        style={{ "--event-accent": accent } as CSSProperties}
         onCancel={(event) => {
           event.preventDefault();
           closeSheet();
@@ -328,7 +405,7 @@ const FormSheet: Component = ({ tint }) => {
               type="submit"
               form="form-sheet-form"
               className="round"
-              tint={tint ?? "#0088ff"}
+              tint={accent}
               aria-label="Done"
             >
               <Icon name="check" />
@@ -344,7 +421,13 @@ const FormSheet: Component = ({ tint }) => {
               className="form-sheet-body"
               onSubmit={(event) => {
                 event.preventDefault();
-                setSaved(`${title.trim() || "Untitled"} (${calendar})`);
+                const when = allDay
+                  ? `${formattedDate}, All-day`
+                  : `${formattedDate}, ${formattedTime}`;
+                setSaved({
+                  label: `${title.trim() || "Untitled"} • ${when} (${calendar})`,
+                  color: accent,
+                });
                 closeSheet();
               }}
             >
@@ -366,6 +449,102 @@ const FormSheet: Component = ({ tint }) => {
                   />
                 )}
               </div>
+
+              <div className="sheet-group">
+                <div className="sheet-row">
+                  <span>Color</span>
+                  <button
+                    type="button"
+                    className="sheet-value-pill sheet-saved"
+                    data-active={activePicker === "color"}
+                    onClick={() =>
+                      setActivePicker((prev) => (prev === "color" ? null : "color"))
+                    }
+                  >
+                    <span className="sheet-saved-dot" style={{ background: eventColor }} />
+                    {activeColorName}
+                  </button>
+                </div>
+                {activePicker === "color" && (
+                  <div className="sheet-picker-panel">
+                    <GlassColorPicker
+                      surface={false}
+                      value={eventColor}
+                      onValueChange={setEventColor}
+                      className="sheet-picker-fill"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="sheet-group">
+                <div className="sheet-row">
+                  <span>All-day</span>
+                  <GlassSwitch
+                    checked={allDay}
+                    onCheckedChange={(checked) => {
+                      setAllDay(checked);
+                      if (checked && activePicker === "time") setActivePicker(null);
+                    }}
+                    tint={accent}
+                  />
+                </div>
+                <div className="sheet-row">
+                  <span>Date</span>
+                  <button
+                    type="button"
+                    className="sheet-value-pill"
+                    data-active={activePicker === "date"}
+                    onClick={() =>
+                      setActivePicker((prev) => (prev === "date" ? null : "date"))
+                    }
+                  >
+                    {formattedDate}
+                  </button>
+                </div>
+                {activePicker === "date" && (
+                  <div className="sheet-picker-panel">
+                    <GlassDatePicker
+                      surface={false}
+                      tint={accent}
+                      value={selectedDate}
+                      onValueChange={setSelectedDate}
+                      className="sheet-picker-fill"
+                    />
+                  </div>
+                )}
+                {!allDay && (
+                  <>
+                    <div className="sheet-row">
+                      <span>Time</span>
+                      <button
+                        type="button"
+                        className="sheet-value-pill"
+                        data-active={activePicker === "time"}
+                        onClick={() =>
+                          setActivePicker((prev) => (prev === "time" ? null : "time"))
+                        }
+                      >
+                        {formattedTime}
+                      </button>
+                    </div>
+                    {activePicker === "time" && (
+                      <div className="sheet-picker-panel sheet-picker-center">
+                        <GlassTimePicker
+                          surface={false}
+                          hour={hour}
+                          minute={minute}
+                          onTimeChange={(nextH, nextM) => {
+                            setHour(nextH);
+                            setMinute(nextM);
+                          }}
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
               <div className="sheet-group">
                 <div className="sheet-row">
                   <span>Calendar</span>
@@ -380,10 +559,6 @@ const FormSheet: Component = ({ tint }) => {
                       </GlassSegmentedItem>
                     ))}
                   </GlassSegmented>
-                </div>
-                <div className="sheet-row">
-                  <span>All-day</span>
-                  <GlassSwitch checked={allDay} onCheckedChange={setAllDay} tint={tint} />
                 </div>
                 {!allDay && (
                   <div className="sheet-row sheet-row-stack">
@@ -400,7 +575,7 @@ const FormSheet: Component = ({ tint }) => {
                       max={60}
                       step={15}
                       ticks
-                      tint={tint}
+                      tint={accent}
                       aria-label="Alert minutes"
                     />
                   </div>
@@ -446,6 +621,9 @@ const each: Record<string, Component> = {
   "Context menu": ContextMenu,
   Surface: Surfaces,
   Overlay: Overlays,
+  "Color picker": ColorPicker,
+  "Date picker": DatePicker,
+  "Time picker": TimePicker,
   "Form sheet": FormSheet,
 };
 
