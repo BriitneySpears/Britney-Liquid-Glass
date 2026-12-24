@@ -115,8 +115,8 @@ private fun DrawScope.drawLiftedLens(
     val lifted = GlassRecipe.forMaterial(material, side, dark, density)
     val recipe = GlassRecipe.mixRecipes(lowered, lifted, amount)
 
-    val shapes = FloatArray(8 * 4)
-    val radii = FloatArray(8 * 4)
+    val shapes = shaderState.shapesBuffer
+    val radii = shaderState.radiiBuffer
     fillShapeArrays(0, centerXDp, centerYDp, widthDp, heightDp, GlassRadius.Capsule, shapes, radii)
 
     drawLiquidGlassSurface(

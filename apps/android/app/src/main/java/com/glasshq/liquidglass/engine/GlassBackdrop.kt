@@ -45,6 +45,10 @@ class GlassBackdropState {
     var bitmap: Bitmap? by mutableStateOf(null)
         internal set
 
+    /** Pre-blurred tiny ARGB_8888 bitmap for O(1) AGSL `uBlurred` sampling. */
+    var blurredBitmap: Bitmap? by mutableStateOf(null)
+        internal set
+
     /** Pre-blurred tiny snapshot for smooth `Blur` mode and Android 9–12 fallback. */
     var blurredImageBitmap: ImageBitmap? by mutableStateOf(null)
         internal set
@@ -137,13 +141,14 @@ fun GlassBackdropHost(
         recordRequested = false
 
         if (rawBitmap != null) {
-            val pair = withContext(Dispatchers.Default) {
-                val sharp = prepareBackdropBitmap(rawBitmap, maxDimension = 720)
-                val blurred = createBlurredSnapshot(sharp, targetWidth = 120, radius = 5)
-                sharp to blurred.asImageBitmap()
+            val (sharp, blurredBmp, blurredImg) = withContext(Dispatchers.Default) {
+                val sharpBmp = prepareBackdropBitmap(rawBitmap, maxDimension = 480)
+                val blurBmp = createBlurredSnapshot(sharpBmp, targetWidth = 128, radius = 4, passes = 3)
+                Triple(sharpBmp, blurBmp, blurBmp.asImageBitmap())
             }
-            state.bitmap = pair.first
-            state.blurredImageBitmap = pair.second
+            state.bitmap = sharp
+            state.blurredBitmap = blurredBmp
+            state.blurredImageBitmap = blurredImg
             state.revision++
         }
     }
@@ -152,11 +157,13 @@ fun GlassBackdropHost(
     LaunchedEffect(externalBitmap, externalRevision) {
         val bmp = externalBitmap ?: return@LaunchedEffect
         recordRequested = false
-        val blurred = withContext(Dispatchers.Default) {
-            createBlurredSnapshot(bmp, targetWidth = 96, radius = 4).asImageBitmap()
+        val (blurBmp, blurImg) = withContext(Dispatchers.Default) {
+            val b = createBlurredSnapshot(bmp, targetWidth = 96, radius = 3, passes = 2)
+            b to b.asImageBitmap()
         }
         state.bitmap = bmp
-        state.blurredImageBitmap = blurred
+        state.blurredBitmap = blurBmp
+        state.blurredImageBitmap = blurImg
         state.revision++
     }
 
@@ -217,7 +224,12 @@ private fun prepareBackdropBitmap(src: Bitmap, maxDimension: Int): Bitmap {
     return Bitmap.createScaledBitmap(soft, w, h, true)
 }
 
-private fun createBlurredSnapshot(src: Bitmap, targetWidth: Int, radius: Int): Bitmap {
+private fun createBlurredSnapshot(
+    src: Bitmap,
+    targetWidth: Int,
+    radius: Int,
+    passes: Int = 3
+): Bitmap {
     val aspect = if (src.width > 0) src.height.toFloat() / src.width.toFloat() else 1f
     val w = targetWidth.coerceIn(16, max(16, src.width))
     val h = (w * aspect).roundToInt().coerceIn(16, 260)
@@ -232,7 +244,7 @@ private fun createBlurredSnapshot(src: Bitmap, targetWidth: Int, radius: Int): B
     val temp = IntArray(w * h)
     work.getPixels(pixels, 0, w, 0, 0, w, h)
 
-    repeat(2) {
+    repeat(passes.coerceAtLeast(1)) {
         boxBlurHorizontal(pixels, temp, w, h, radius)
         boxBlurVertical(temp, pixels, w, h, radius)
     }

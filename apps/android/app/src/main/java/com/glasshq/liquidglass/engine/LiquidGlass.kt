@@ -266,8 +266,8 @@ fun GlassSurface(
                     glowRadius = glow?.radiusDp ?: 40f
                 )
 
-                val shapes = FloatArray(8 * 4)
-                val radii = FloatArray(8 * 4)
+                val shapes = shaderState.shapesBuffer
+                val radii = shaderState.radiiBuffer
                 fillShapeArrays(
                     index = 0,
                     centerX = wDp / 2f + oxDp,
@@ -385,8 +385,8 @@ fun GlassGroup(
 
                     val members = groupState.members.values.take(8)
                     if (members.isNotEmpty() && size.width >= 1f && size.height >= 1f) {
-                        val shapes = FloatArray(8 * 4)
-                        val radii = FloatArray(8 * 4)
+                        val shapes = shaderState.shapesBuffer
+                        val radii = shaderState.radiiBuffer
                         var minSide = Float.MAX_VALUE
                         var activeGlow: GlassGlow? = null
                         var activeGlowOffset = Offset.Zero
@@ -542,7 +542,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
     val safeCount = count.coerceIn(0, 8)
     if (safeCount == 0) return
 
-    val outsetPx = ceil(max(GlassRecipe.outset(recipe), 4f) * density)
+    val outsetPx = ceil(GlassRecipe.outset(recipe).coerceIn(4f, 24f) * density)
     var minX = Float.MAX_VALUE
     var minY = Float.MAX_VALUE
     var maxX = -Float.MAX_VALUE
@@ -572,10 +572,12 @@ internal fun DrawScope.drawLiquidGlassSurface(
             myCoords.isAttached
 
     val bmp = backdropState?.bitmap
+    val blurredBmp = backdropState?.blurredBitmap
     if (renderMode == GlassRenderMode.Shader &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         hasCoords &&
-        bmp != null
+        bmp != null &&
+        blurredBmp != null
     ) {
         val offsetInBackdrop = backdropCoords!!.localPositionOf(myCoords!!, Offset.Zero)
         if (offsetInBackdrop.x + maxX < 0f ||
@@ -586,20 +588,24 @@ internal fun DrawScope.drawLiquidGlassSurface(
             return
         }
 
-        val shader = shaderState.bindBackdrop(bmp)
+        val shader = shaderState.bindBackdrops(bmp, blurredBmp)
         if (shader != null) {
-            val scaleX = bmp.width.toFloat() / bdW.coerceAtLeast(1f)
-            val scaleY = bmp.height.toFloat() / bdH.coerceAtLeast(1f)
+            val invBdW = 1f / bdW.coerceAtLeast(1f)
+            val invBdH = 1f / bdH.coerceAtLeast(1f)
 
             GlassShader.bindUniforms(
                 shader = shader,
                 density = density,
                 backdropOffsetX = offsetInBackdrop.x,
                 backdropOffsetY = offsetInBackdrop.y,
-                backdropScaleX = scaleX,
-                backdropScaleY = scaleY,
+                backdropScaleX = bmp.width.toFloat() * invBdW,
+                backdropScaleY = bmp.height.toFloat() * invBdH,
                 backdropBmpW = bmp.width.toFloat(),
                 backdropBmpH = bmp.height.toFloat(),
+                blurredScaleX = blurredBmp.width.toFloat() * invBdW,
+                blurredScaleY = blurredBmp.height.toFloat() * invBdH,
+                blurredBmpW = blurredBmp.width.toFloat(),
+                blurredBmpH = blurredBmp.height.toFloat(),
                 shapesDp = shapes,
                 radiiDp = radii,
                 count = safeCount,
