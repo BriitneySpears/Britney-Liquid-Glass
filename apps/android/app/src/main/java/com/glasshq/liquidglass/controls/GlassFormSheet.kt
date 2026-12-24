@@ -1,0 +1,405 @@
+package com.glasshq.liquidglass.controls
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.glasshq.liquidglass.engine.GlassButton
+import com.glasshq.liquidglass.engine.GlassRadius
+import com.glasshq.liquidglass.engine.GlassSurface
+import com.glasshq.liquidglass.engine.LocalGlassTheme
+import kotlin.math.roundToInt
+
+/**
+ * iOS / iPadOS Form Sheet rendered inside the live Liquid Glass backdrop window:
+ * - Slides up from below the screen with spring physics
+ * - Docks full-width at the bottom on phones (`maxWidth < 600.dp`) with top rounded corners
+ * - Floats centered on tablets (`maxWidth >= 600.dp`) with all 4 corners rounded
+ * - Smoothly animates its height when switching Calendar tabs or toggling All-day
+ */
+@Composable
+fun GlassFormSheetOverlay(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    onSaved: (String) -> Unit,
+    tint: Color? = null
+) {
+    val theme = LocalGlassTheme.current
+    val isDark = theme.isDark()
+    val accent = tint ?: theme.defaultTint ?: Color(0xFF0088FF)
+
+    var title by remember { mutableStateOf("Design Review") }
+    var location by remember { mutableStateOf("Cupertino") }
+    var calendarIdx by remember { mutableIntStateOf(1) } // 0=Personal, 1=Work, 2=Shared
+    var allDay by remember { mutableStateOf(false) }
+    var alertMinutes by remember { mutableFloatStateOf(15f) }
+    var notes by remember { mutableStateOf("") }
+
+    val calendars = remember { listOf("Personal", "Work", "Shared") }
+
+    if (visible) {
+        BackHandler(onBack = onDismiss)
+    }
+
+    val scrimAlpha by animateFloatAsState(
+        targetValue = if (visible) (if (isDark) 0.42f else 0.24f) else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "sheetScrim"
+    )
+
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        val compactPhone = maxWidth < 600.dp
+
+        if (visible || scrimAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .then(
+                        if (visible) {
+                            Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onDismiss
+                            )
+                        } else Modifier
+                    )
+            )
+        }
+
+        AnimatedVisibility(
+            visible = visible,
+            modifier = Modifier
+                .align(if (compactPhone) Alignment.BottomCenter else Alignment.Center)
+                .imePadding(),
+            enter = slideInVertically(
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+                initialOffsetY = { fullHeight -> fullHeight + 120 }
+            ) + fadeIn(animationSpec = spring(stiffness = 500f)),
+            exit = slideOutVertically(
+                animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
+                targetOffsetY = { fullHeight -> fullHeight + 120 }
+            ) + fadeOut(animationSpec = spring(stiffness = 600f))
+        ) {
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val sheetRadius = if (compactPhone) {
+                GlassRadius.Corners(34f, 34f, 0f, 0f)
+            } else {
+                GlassRadius.Uniform(34f)
+            }
+
+            Box(
+                modifier = Modifier
+                    .then(
+                        if (compactPhone) Modifier.fillMaxWidth()
+                        else Modifier.widthIn(max = 520.dp).padding(24.dp)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {} // absorb clicks inside sheet
+                    )
+            ) {
+                GlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(
+                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 380f)
+                        ),
+                    radius = sheetRadius,
+                    tint = tint
+                ) {
+                    val textColor = LocalContentColor.current
+                    val mutedColor = textColor.copy(alpha = 0.56f)
+                    val groupBg = if (isDark) Color(0x28FFFFFF) else Color(0x88FFFFFF)
+                    val dividerColor = textColor.copy(alpha = 0.1f)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(
+                                start = 18.dp,
+                                end = 18.dp,
+                                top = if (compactPhone) 10.dp else 18.dp,
+                                bottom = if (compactPhone) (18.dp + navBottom) else 20.dp
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (compactPhone) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .width(38.dp)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(textColor.copy(alpha = 0.24f))
+                            )
+                        }
+
+                        // Header bar
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            GlassButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.size(42.dp),
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Cancel",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Text(
+                                text = "New Event",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textColor
+                            )
+
+                            GlassButton(
+                                onClick = {
+                                    val clean = title.trim().ifEmpty { "Untitled" }
+                                    onSaved("$clean (${calendars[calendarIdx]})")
+                                    onDismiss()
+                                },
+                                modifier = Modifier.size(42.dp),
+                                tint = accent,
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Done",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        // Title & Location group
+                        SheetGroup(groupBg) {
+                            SheetTextField(
+                                value = title,
+                                onValueChange = { title = it },
+                                placeholder = "Title",
+                                textColor = textColor,
+                                mutedColor = mutedColor
+                            )
+                            if (calendarIdx != 0) {
+                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                SheetTextField(
+                                    value = location,
+                                    onValueChange = { location = it },
+                                    placeholder = "Location or Video Call",
+                                    textColor = textColor,
+                                    mutedColor = mutedColor
+                                )
+                            }
+                        }
+
+                        // Calendar, All-day & Alert group
+                        SheetGroup(groupBg) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Calendar", fontSize = 15.sp, color = textColor)
+                                Spacer(Modifier.width(12.dp))
+                                GlassSegmented(
+                                    options = calendars,
+                                    selectedIndex = calendarIdx,
+                                    onSelect = { calendarIdx = it },
+                                    modifier = Modifier.width(204.dp)
+                                )
+                            }
+
+                            Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("All-day", fontSize = 15.sp, color = textColor)
+                                GlassSwitch(
+                                    checked = allDay,
+                                    onCheckedChange = { allDay = it },
+                                    tint = tint
+                                )
+                            }
+
+                            if (!allDay) {
+                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Alert", fontSize = 15.sp, color = textColor)
+                                        val mins = alertMinutes.roundToInt()
+                                        Text(
+                                            text = if (mins == 0) "At time of event" else "$mins min before",
+                                            fontSize = 13.sp,
+                                            color = mutedColor
+                                        )
+                                    }
+                                    GlassSlider(
+                                        value = alertMinutes,
+                                        onValueChange = { alertMinutes = it },
+                                        valueRange = 0f..60f,
+                                        step = 15f,
+                                        ticks = true,
+                                        tint = tint
+                                    )
+                                }
+                            }
+                        }
+
+                        if (calendarIdx == 2) {
+                            SheetGroup(groupBg) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Invitees", fontSize = 15.sp, color = textColor)
+                                    Text("Design Team (4)", fontSize = 14.sp, color = mutedColor)
+                                }
+                            }
+                        }
+
+                        SheetGroup(groupBg) {
+                            SheetTextField(
+                                value = notes,
+                                onValueChange = { notes = it },
+                                placeholder = "Notes",
+                                textColor = textColor,
+                                mutedColor = mutedColor,
+                                singleLine = false,
+                                minHeight = if (calendarIdx == 0) 56.dp else 76.dp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetGroup(
+    background: Color,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(background)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SheetTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    textColor: Color,
+    mutedColor: Color,
+    singleLine: Boolean = true,
+    minHeight: androidx.compose.ui.unit.Dp = 44.dp
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(if (singleLine) 44.dp else minHeight)
+            .padding(horizontal = 14.dp, vertical = if (singleLine) 0.dp else 11.dp),
+        contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
+    ) {
+        if (value.isEmpty()) {
+            Text(text = placeholder, fontSize = 15.sp, color = mutedColor)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            textStyle = TextStyle(color = textColor, fontSize = 15.sp),
+            cursorBrush = SolidColor(textColor),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
