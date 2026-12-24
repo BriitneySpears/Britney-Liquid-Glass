@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,10 +57,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.isActive
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private class PosCache {
+    var x: Float = Float.NaN
+    var y: Float = Float.NaN
+}
 
 /**
  * Shared state when inside a [GlassGroup], allowing up to 8 neighbouring glass shapes
@@ -80,8 +87,11 @@ class GlassGroupState(
     internal var shapeTick by mutableLongStateOf(0L)
 
     internal fun register(key: Any, boundsPx: Rect, radius: GlassRadius, flex: GlassFlex?) {
-        members[key] = Member(boundsPx, radius, flex)
-        shapeTick++
+        val next = Member(boundsPx, radius, flex)
+        if (members[key] != next) {
+            members[key] = next
+            shapeTick++
+        }
     }
 
     internal fun unregister(key: Any) {
@@ -148,6 +158,8 @@ fun GlassSurface(
         } else null
     }
     var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var posTick by remember { mutableLongStateOf(0L) }
+    val lastPos = remember { PosCache() }
     val memberKey = remember { Any() }
 
     if (groupState != null) {
@@ -186,7 +198,7 @@ fun GlassSurface(
     val drawModifier = if (groupState != null) {
         Modifier
             .onGloballyPositioned { coords ->
-                myCoords = coords
+                if (myCoords !== coords) myCoords = coords
                 val gCoords = groupState.groupCoords
                 if (gCoords != null && gCoords.isAttached && coords.isAttached) {
                     val pos = gCoords.localPositionOf(coords, Offset.Zero)
@@ -214,10 +226,23 @@ fun GlassSurface(
             }
     } else {
         Modifier
-            .onGloballyPositioned { coords -> myCoords = coords }
+            .onGloballyPositioned { coords ->
+                if (myCoords !== coords) myCoords = coords
+                val bdCoords = backdropState?.coordinates
+                if (bdCoords != null && bdCoords.isAttached && coords.isAttached) {
+                    val pos = bdCoords.localPositionOf(coords, Offset.Zero)
+                    if (lastPos.x.isNaN() || abs(pos.x - lastPos.x) > 0.5f || abs(pos.y - lastPos.y) > 0.5f) {
+                        lastPos.x = pos.x
+                        lastPos.y = pos.y
+                        posTick++
+                    }
+                }
+            }
             .drawWithContent {
                 @Suppress("UNUSED_EXPRESSION")
                 animTick
+                @Suppress("UNUSED_EXPRESSION")
+                posTick
                 @Suppress("UNUSED_EXPRESSION")
                 backdropState?.revision
 
@@ -297,6 +322,7 @@ fun GlassSurface(
         modifier = modifier
             .then(if (onClick != null) Modifier.semantics { role = Role.Button } else Modifier)
             .then(interactiveModifier)
+            .graphicsLayer()
             .then(drawModifier),
         contentAlignment = contentAlignment
     ) {
@@ -335,6 +361,8 @@ fun GlassGroup(
         } else null
     }
     var groupCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var posTick by remember { mutableLongStateOf(0L) }
+    val lastPos = remember { PosCache() }
 
     val updatedTheme = theme.copy(
         material = resolvedMaterial,
@@ -348,13 +376,25 @@ fun GlassGroup(
     ) {
         Row(
             modifier = modifier
+                .graphicsLayer()
                 .onGloballyPositioned { coords ->
-                    groupCoords = coords
-                    groupState.groupCoords = coords
+                    if (groupCoords !== coords) groupCoords = coords
+                    if (groupState.groupCoords !== coords) groupState.groupCoords = coords
+                    val bdCoords = backdropState?.coordinates
+                    if (bdCoords != null && bdCoords.isAttached && coords.isAttached) {
+                        val pos = bdCoords.localPositionOf(coords, Offset.Zero)
+                        if (lastPos.x.isNaN() || abs(pos.x - lastPos.x) > 0.5f || abs(pos.y - lastPos.y) > 0.5f) {
+                            lastPos.x = pos.x
+                            lastPos.y = pos.y
+                            posTick++
+                        }
+                    }
                 }
                 .drawWithContent {
                     @Suppress("UNUSED_EXPRESSION")
                     groupState.shapeTick
+                    @Suppress("UNUSED_EXPRESSION")
+                    posTick
                     @Suppress("UNUSED_EXPRESSION")
                     backdropState?.revision
 
@@ -521,6 +561,8 @@ internal fun DrawScope.drawLiquidGlassSurface(
     val backdropCoords = backdropState?.coordinates
     val canSampleBackdrop =
         backdropState != null &&
+            backdropState.sizePx.width >= 1f &&
+            backdropState.sizePx.height >= 1f &&
             backdropCoords != null &&
             backdropCoords.isAttached &&
             myCoords != null &&
@@ -530,6 +572,16 @@ internal fun DrawScope.drawLiquidGlassSurface(
         val offsetInBackdrop = backdropCoords!!.localPositionOf(myCoords!!, Offset.Zero)
         val marginDp = max(GlassRecipe.outset(recipe), min(GlassRecipe.reach(recipe), 72f)).coerceIn(8f, 72f)
         val marginPx = ceil(marginDp * density)
+        val bdW = backdropState!!.sizePx.width
+        val bdH = backdropState.sizePx.height
+        if (offsetInBackdrop.x + size.width + marginPx < 0f ||
+            offsetInBackdrop.x - marginPx > bdW ||
+            offsetInBackdrop.y + size.height + marginPx < 0f ||
+            offsetInBackdrop.y - marginPx > bdH
+        ) {
+            return
+        }
+
         val expandedW = (size.width + 2f * marginPx).roundToInt().coerceAtLeast(1)
         val expandedH = (size.height + 2f * marginPx).roundToInt().coerceAtLeast(1)
 
@@ -538,14 +590,14 @@ internal fun DrawScope.drawLiquidGlassSurface(
                 left = marginPx - offsetInBackdrop.x,
                 top = marginPx - offsetInBackdrop.y
             ) {
-                drawLayer(backdropState!!.layer)
+                drawLayer(backdropState.layer)
             }
         }
 
         val bdLeft = marginPx - offsetInBackdrop.x
         val bdTop = marginPx - offsetInBackdrop.y
-        val bdRight = bdLeft + backdropState!!.sizePx.width.coerceAtLeast(1f)
-        val bdBottom = bdTop + backdropState.sizePx.height.coerceAtLeast(1f)
+        val bdRight = bdLeft + bdW.coerceAtLeast(1f)
+        val bdBottom = bdTop + bdH.coerceAtLeast(1f)
 
         GlassShader.bindUniforms(
             shader = runtimeShader,
@@ -570,21 +622,33 @@ internal fun DrawScope.drawLiquidGlassSurface(
         }
     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canSampleBackdrop) {
         // Android 12 (API 31-32): Real backdrop RenderEffect blur + highlights + rim
-        val blurPx = max(recipe[GlassRecipe.FILL_BLUR], recipe[GlassRecipe.BLUR]) * density
         val offsetInBackdrop = backdropCoords!!.localPositionOf(myCoords!!, Offset.Zero)
+        val bdW = backdropState!!.sizePx.width
+        val bdH = backdropState.sizePx.height
+        if (offsetInBackdrop.x + size.width < 0f ||
+            offsetInBackdrop.x > bdW ||
+            offsetInBackdrop.y + size.height < 0f ||
+            offsetInBackdrop.y > bdH
+        ) {
+            return
+        }
+
+        val blurPx = max(recipe[GlassRecipe.FILL_BLUR], recipe[GlassRecipe.BLUR]) * density
         val w = size.width.roundToInt().coerceAtLeast(1)
         val h = size.height.roundToInt().coerceAtLeast(1)
         val path = buildRoundedPath(size, fallbackRadius, density)
 
         glassLayer.record(size = IntSize(w, h)) {
             translate(left = -offsetInBackdrop.x, top = -offsetInBackdrop.y) {
-                drawLayer(backdropState!!.layer)
+                drawLayer(backdropState.layer)
             }
         }
-        if (blurPx > 0.5f) {
-            glassLayer.renderEffect = PlatformRenderEffect
+        glassLayer.renderEffect = if (blurPx > 0.5f) {
+            PlatformRenderEffect
                 .createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
                 .asComposeRenderEffect()
+        } else {
+            null
         }
         clipPath(path) {
             drawLayer(glassLayer)

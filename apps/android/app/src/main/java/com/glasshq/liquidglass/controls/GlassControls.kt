@@ -54,12 +54,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -88,6 +91,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sign
+
+private class ControlPosCache {
+    var x: Float = Float.NaN
+    var y: Float = Float.NaN
+}
 
 private fun DrawScope.drawLiftedLens(
     backdropState: GlassBackdropState?,
@@ -205,12 +213,26 @@ fun GlassSwitch(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(GlassShader.LIQUID_GLASS_AGSL) else null
     }
     var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var posTick by remember { mutableLongStateOf(0L) }
+    val lastPos = remember { ControlPosCache() }
 
     Box(
         modifier = modifier
             .size(width = 63.dp, height = 28.dp)
             .alpha(if (enabled) 1f else 0.45f)
-            .onGloballyPositioned { myCoords = it }
+            .graphicsLayer()
+            .onGloballyPositioned { coords ->
+                if (myCoords !== coords) myCoords = coords
+                val bdCoords = backdropState?.coordinates
+                if (bdCoords != null && bdCoords.isAttached && coords.isAttached) {
+                    val pos = bdCoords.localPositionOf(coords, Offset.Zero)
+                    if (lastPos.x.isNaN() || abs(pos.x - lastPos.x) > 0.5f || abs(pos.y - lastPos.y) > 0.5f) {
+                        lastPos.x = pos.x
+                        lastPos.y = pos.y
+                        posTick++
+                    }
+                }
+            }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -269,6 +291,8 @@ fun GlassSwitch(
             .drawBehind {
                 @Suppress("UNUSED_EXPRESSION")
                 tick
+                @Suppress("UNUSED_EXPRESSION")
+                posTick
                 @Suppress("UNUSED_EXPRESSION")
                 backdropState?.revision
 
@@ -413,13 +437,27 @@ fun GlassSlider(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(GlassShader.LIQUID_GLASS_AGSL) else null
     }
     var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var posTick by remember { mutableLongStateOf(0L) }
+    val lastPos = remember { ControlPosCache() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(34.dp)
             .alpha(if (enabled) 1f else 0.45f)
-            .onGloballyPositioned { myCoords = it }
+            .graphicsLayer()
+            .onGloballyPositioned { coords ->
+                if (myCoords !== coords) myCoords = coords
+                val bdCoords = backdropState?.coordinates
+                if (bdCoords != null && bdCoords.isAttached && coords.isAttached) {
+                    val pos = bdCoords.localPositionOf(coords, Offset.Zero)
+                    if (lastPos.x.isNaN() || abs(pos.x - lastPos.x) > 0.5f || abs(pos.y - lastPos.y) > 0.5f) {
+                        lastPos.x = pos.x
+                        lastPos.y = pos.y
+                        posTick++
+                    }
+                }
+            }
             .pointerInput(enabled, normStep, valueRange) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -468,6 +506,8 @@ fun GlassSlider(
             .drawBehind {
                 @Suppress("UNUSED_EXPRESSION")
                 tick
+                @Suppress("UNUSED_EXPRESSION")
+                posTick
                 @Suppress("UNUSED_EXPRESSION")
                 backdropState?.revision
 
@@ -646,6 +686,9 @@ fun GlassSegmented(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(GlassShader.LIQUID_GLASS_AGSL) else null
     }
     var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var posTick by remember { mutableLongStateOf(0L) }
+    val lastPos = remember { ControlPosCache() }
+    val densityValue = LocalDensity.current.density
 
     val trackWrapper: @Composable (@Composable () -> Unit) -> Unit = { inner ->
         if (glassTrack) {
@@ -667,13 +710,30 @@ fun GlassSegmented(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer()
+                .onSizeChanged { newSize ->
+                    val nextWidthDp = newSize.width / densityValue
+                    if (abs(nextWidthDp - widthDp) > 0.5f) {
+                        widthDp = nextWidthDp
+                    }
+                }
                 .onGloballyPositioned { coords ->
-                    myCoords = coords
+                    if (myCoords !== coords) myCoords = coords
+                    val bdCoords = backdropState?.coordinates
+                    if (bdCoords != null && bdCoords.isAttached && coords.isAttached) {
+                        val pos = bdCoords.localPositionOf(coords, Offset.Zero)
+                        if (lastPos.x.isNaN() || abs(pos.x - lastPos.x) > 0.5f || abs(pos.y - lastPos.y) > 0.5f) {
+                            lastPos.x = pos.x
+                            lastPos.y = pos.y
+                            posTick++
+                        }
+                    }
                 }
                 .drawWithContent {
-                    widthDp = size.width / density
                     @Suppress("UNUSED_EXPRESSION")
                     tick
+                    @Suppress("UNUSED_EXPRESSION")
+                    posTick
                     @Suppress("UNUSED_EXPRESSION")
                     backdropState?.revision
 
@@ -883,6 +943,9 @@ fun GlassTabBar(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(GlassShader.LIQUID_GLASS_AGSL) else null
     }
     var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var posTick by remember { mutableLongStateOf(0L) }
+    val lastPos = remember { ControlPosCache() }
+    val densityValue = LocalDensity.current.density
 
     GlassSurface(
         modifier = modifier.height(heightDp.dp),
@@ -892,7 +955,24 @@ fun GlassTabBar(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .onGloballyPositioned { myCoords = it }
+                .onSizeChanged { newSize ->
+                    val nextWidthDp = newSize.width / densityValue
+                    if (abs(nextWidthDp - widthDp) > 0.5f) {
+                        widthDp = nextWidthDp
+                    }
+                }
+                .onGloballyPositioned { coords ->
+                    if (myCoords !== coords) myCoords = coords
+                    val bdCoords = backdropState?.coordinates
+                    if (bdCoords != null && bdCoords.isAttached && coords.isAttached) {
+                        val pos = bdCoords.localPositionOf(coords, Offset.Zero)
+                        if (lastPos.x.isNaN() || abs(pos.x - lastPos.x) > 0.5f || abs(pos.y - lastPos.y) > 0.5f) {
+                            lastPos.x = pos.x
+                            lastPos.y = pos.y
+                            posTick++
+                        }
+                    }
+                }
                 .pointerInput(tabs) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -949,10 +1029,12 @@ fun GlassTabBar(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer()
                     .drawWithContent {
-                        widthDp = size.width / density
                         @Suppress("UNUSED_EXPRESSION")
                         tick
+                        @Suppress("UNUSED_EXPRESSION")
+                        posTick
                         @Suppress("UNUSED_EXPRESSION")
                         backdropState?.revision
 

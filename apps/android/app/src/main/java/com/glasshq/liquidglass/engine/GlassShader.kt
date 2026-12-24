@@ -185,7 +185,7 @@ float3 sampleAt(float2 pDp) {
     float2 maxB = max(minB, uBackdropBounds.zw - 0.5);
     float2 pos = clamp(pDp * uDensity + uMargin, minB, maxB);
     half4 c = uBackdrop.eval(pos);
-    return float3(c.rgb) / max(float(c.a), 0.0001);
+    return c.a > 0.001 ? clamp(float3(c.rgb) / float(c.a), 0.0, 1.0) : float3(0.0);
 }
 
 float3 page(float2 p, float radius) {
@@ -241,7 +241,8 @@ float3 lens(float2 p, float3 shape) {
     if (depth < 0.0) return page(p, 0.0);
     float2 local = p - uShape[0].xy;
     float2 ellipse = float2(local.x, uShape[0].z * local.y / max(uShape[0].w, 0.001));
-    float2 lean = normalize(mix(normal, ellipse / max(length(ellipse), 0.0001), 0.5));
+    float2 mixVec = mix(normal, ellipse / max(length(ellipse), 0.0001), 0.5);
+    float2 lean = dot(mixVec, mixVec) > 0.00001 ? normalize(mixVec) : normal;
     float inner = bend(depth, uRecipe[INNER_AMOUNT], uRecipe[INNER_HEIGHT]);
     float warp = bend(depth - inner, uRecipe[WARP_AMOUNT], uRecipe[WARP_HEIGHT]);
     float2 half_ = max(float2(0.0), uShape[0].zw - 0.5 * uPixel);
@@ -434,7 +435,9 @@ half4 main(float2 fragCoord) {
         result.rgb = mix(result.rgb, clamp(lit, 0.0, 1.0), uRecipe[GLOW] * covered * 0.393 * exp(-1.2 * d * d));
     }
 
-    return half4(clamp(result, 0.0, 1.0) * uRecipe[OPACITY]);
+    result = clamp(result, 0.0, 1.0);
+    result.rgb = min(result.rgb, float3(result.a));
+    return half4(result * uRecipe[OPACITY]);
 }
 """
 

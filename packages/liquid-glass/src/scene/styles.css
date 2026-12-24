@@ -599,6 +599,33 @@
     max-width: 100%;
   }
 
+  :where([data-lg-smooth-height]) {
+    overflow: hidden;
+    will-change: height;
+  }
+
+  :where([data-lg-smooth-inner]) {
+    display: flow-root;
+  }
+
+  :where([data-lg-picker-stage]) {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    animation: lg-picker-enter 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  @keyframes lg-picker-enter {
+    from {
+      opacity: 0;
+      scale: 0.985;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+
   :where([data-lg-time-picker]) {
     position: relative;
     display: inline-flex;

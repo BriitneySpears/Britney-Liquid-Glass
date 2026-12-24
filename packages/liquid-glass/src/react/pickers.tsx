@@ -1,13 +1,67 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ComponentPropsWithRef } from "react";
+import type { CSSProperties, ComponentPropsWithRef, ReactNode } from "react";
 import { WheelMotion } from "../controls/wheel";
 import { clamp } from "../motion/spring";
 import { theEngine } from "../scene/engine";
 import type { SurfaceOptions } from "../scene/surface";
 import { GlassPad, GlassSegmented, GlassSegmentedItem, GlassSlider } from "./controls";
 import { GlassButton, GlassSurface } from "./surface";
+
+/** Animates height smoothly with WAAPI whenever its inner content changes size. */
+function SmoothHeight({
+  children,
+  className,
+}: {
+  readonly children: ReactNode;
+  readonly className?: string | undefined;
+}) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const lastHeight = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const outerEl = outer.current;
+    const innerEl = inner.current;
+    if (!outerEl || !innerEl) return;
+
+    let anim: Animation | null = null;
+    const sync = (animate: boolean) => {
+      const next = innerEl.offsetHeight;
+      if (next <= 0) return;
+      const prev = lastHeight.current;
+      lastHeight.current = next;
+      if (!animate || prev === null || Math.abs(prev - next) < 0.5) {
+        outerEl.style.height = `${next}px`;
+        return;
+      }
+      const from = outerEl.getBoundingClientRect().height || prev;
+      anim?.cancel();
+      outerEl.style.height = `${next}px`;
+      anim = outerEl.animate([{ height: `${from}px` }, { height: `${next}px` }], {
+        duration: 420,
+        easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+      });
+    };
+
+    sync(false);
+    const observer = new ResizeObserver(() => sync(true));
+    observer.observe(innerEl);
+    return () => {
+      observer.disconnect();
+      anim?.cancel();
+    };
+  }, []);
+
+  return (
+    <div ref={outer} data-lg-smooth-height="" className={className}>
+      <div ref={inner} data-lg-smooth-inner="">
+        {children}
+      </div>
+    </div>
+  );
+}
 
 // ---- Wheel & Time Picker ----
 
@@ -259,40 +313,44 @@ export function GlassDatePicker({
         </div>
       </div>
 
-      <div data-lg-cal-weekdays="">
-        {weekdays.map((day) => (
-          <span key={day}>{day}</span>
-        ))}
-      </div>
+      <SmoothHeight>
+        <div key={`${view.year}-${view.month}`} data-lg-picker-stage="">
+          <div data-lg-cal-weekdays="">
+            {weekdays.map((day) => (
+              <span key={day}>{day}</span>
+            ))}
+          </div>
 
-      <div data-lg-cal-grid="">
-        {Array.from({ length: firstWeekday }, (_, idx) => (
-          <span key={`pad-${idx}`} />
-        ))}
-        {Array.from({ length: daysInMonth }, (_, idx) => {
-          const day = idx + 1;
-          const isSelected =
-            value.getFullYear() === view.year &&
-            value.getMonth() === view.month &&
-            value.getDate() === day;
-          const isToday =
-            today.getFullYear() === view.year &&
-            today.getMonth() === view.month &&
-            today.getDate() === day;
-          return (
-            <button
-              key={day}
-              type="button"
-              data-lg-cal-day=""
-              data-selected={isSelected ? "" : undefined}
-              data-today={!isSelected && isToday ? "" : undefined}
-              onClick={() => onValueChange(new Date(view.year, view.month, day))}
-            >
-              {day}
-            </button>
-          );
-        })}
-      </div>
+          <div data-lg-cal-grid="">
+            {Array.from({ length: firstWeekday }, (_, idx) => (
+              <span key={`pad-${idx}`} />
+            ))}
+            {Array.from({ length: daysInMonth }, (_, idx) => {
+              const day = idx + 1;
+              const isSelected =
+                value.getFullYear() === view.year &&
+                value.getMonth() === view.month &&
+                value.getDate() === day;
+              const isToday =
+                today.getFullYear() === view.year &&
+                today.getMonth() === view.month &&
+                today.getDate() === day;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  data-lg-cal-day=""
+                  data-selected={isSelected ? "" : undefined}
+                  data-today={!isSelected && isToday ? "" : undefined}
+                  onClick={() => onValueChange(new Date(view.year, view.month, day))}
+                >
+                  {day}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </SmoothHeight>
     </div>
   );
 
@@ -435,76 +493,80 @@ export function GlassColorPicker({
         <GlassSegmentedItem value="Sliders">Sliders</GlassSegmentedItem>
       </GlassSegmented>
 
-      {mode === "Grid" && (
-        <div data-lg-color-grid="" role="radiogroup" aria-label="Color grid">
-          {appleGridColors.map((hex) => (
-            <button
-              key={hex}
-              type="button"
-              data-lg-color-cell=""
-              aria-label={hex}
-              data-selected={value.toLowerCase() === hex ? "" : undefined}
-              style={{ "--lg-swatch": hex } as CSSProperties}
-              onClick={() => onValueChange(hex)}
-            />
-          ))}
-        </div>
-      )}
+      <SmoothHeight>
+        <div key={mode} data-lg-picker-stage="">
+          {mode === "Grid" && (
+            <div data-lg-color-grid="" role="radiogroup" aria-label="Color grid">
+              {appleGridColors.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  data-lg-color-cell=""
+                  aria-label={hex}
+                  data-selected={value.toLowerCase() === hex ? "" : undefined}
+                  style={{ "--lg-swatch": hex } as CSSProperties}
+                  onClick={() => onValueChange(hex)}
+                />
+              ))}
+            </div>
+          )}
 
-      {mode === "Spectrum" && (
-        <div data-lg-color-spectrum="">
-          <GlassPad
-            data-lg-color-pad=""
-            style={{ "--lg-hue": hsvToHex(hue, 1, 1) } as CSSProperties}
-            value={padPos}
-            onValueChange={(next) => {
-              setPadPos(next);
-              onValueChange(hsvToHex(hue, next.x, 1 - next.y));
-            }}
-            aria-label="Color spectrum"
-          />
-          <GlassSlider
-            value={hue}
-            min={0}
-            max={360}
-            step={1}
-            tint={hsvToHex(hue, 1, 1)}
-            onValueChange={(nextHue) => {
-              setHue(nextHue);
-              onValueChange(hsvToHex(nextHue, padPos.x, 1 - padPos.y));
-            }}
-            aria-label="Hue"
-          />
-        </div>
-      )}
-
-      {mode === "Sliders" && (
-        <div data-lg-color-sliders="">
-          {(
-            [
-              ["Red", r, "#ff3b30", (v: number) => rgbToHex(v, g, b)],
-              ["Green", g, "#34c759", (v: number) => rgbToHex(r, v, b)],
-              ["Blue", b, "#0088ff", (v: number) => rgbToHex(r, g, v)],
-            ] as const
-          ).map(([label, channel, fill, build]) => (
-            <div key={label} data-lg-color-channel="">
-              <div data-lg-color-channel-head="">
-                <span>{label}</span>
-                <span>{channel}</span>
-              </div>
+          {mode === "Spectrum" && (
+            <div data-lg-color-spectrum="">
+              <GlassPad
+                data-lg-color-pad=""
+                style={{ "--lg-hue": hsvToHex(hue, 1, 1) } as CSSProperties}
+                value={padPos}
+                onValueChange={(next) => {
+                  setPadPos(next);
+                  onValueChange(hsvToHex(hue, next.x, 1 - next.y));
+                }}
+                aria-label="Color spectrum"
+              />
               <GlassSlider
-                value={channel}
+                value={hue}
                 min={0}
-                max={255}
+                max={360}
                 step={1}
-                tint={fill}
-                onValueChange={(v) => onValueChange(build(v))}
-                aria-label={label}
+                tint={hsvToHex(hue, 1, 1)}
+                onValueChange={(nextHue) => {
+                  setHue(nextHue);
+                  onValueChange(hsvToHex(nextHue, padPos.x, 1 - padPos.y));
+                }}
+                aria-label="Hue"
               />
             </div>
-          ))}
+          )}
+
+          {mode === "Sliders" && (
+            <div data-lg-color-sliders="">
+              {(
+                [
+                  ["Red", r, "#ff3b30", (v: number) => rgbToHex(v, g, b)],
+                  ["Green", g, "#34c759", (v: number) => rgbToHex(r, v, b)],
+                  ["Blue", b, "#0088ff", (v: number) => rgbToHex(r, g, v)],
+                ] as const
+              ).map(([label, channel, fill, build]) => (
+                <div key={label} data-lg-color-channel="">
+                  <div data-lg-color-channel-head="">
+                    <span>{label}</span>
+                    <span>{channel}</span>
+                  </div>
+                  <GlassSlider
+                    value={channel}
+                    min={0}
+                    max={255}
+                    step={1}
+                    tint={fill}
+                    onValueChange={(v) => onValueChange(build(v))}
+                    aria-label={label}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      )}
+      </SmoothHeight>
 
       <div data-lg-color-swatches="">
         {swatches.map((hex) => (

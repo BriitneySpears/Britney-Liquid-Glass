@@ -2,12 +2,14 @@ package com.glasshq.liquidglass.controls
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -196,11 +198,7 @@ fun GlassFormSheetOverlay(
                     )
             ) {
                 GlassSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateContentSize(
-                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 380f)
-                        ),
+                    modifier = Modifier.fillMaxWidth(),
                     radius = sheetRadius,
                     tint = tint
                 ) {
@@ -292,15 +290,17 @@ fun GlassFormSheetOverlay(
                                 textColor = textColor,
                                 mutedColor = mutedColor
                             )
-                            if (calendarIdx != 0) {
-                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
-                                SheetTextField(
-                                    value = location,
-                                    onValueChange = { location = it },
-                                    placeholder = "Location or Video Call",
-                                    textColor = textColor,
-                                    mutedColor = mutedColor
-                                )
+                            SheetAnimatedDrawer(visible = calendarIdx != 0) {
+                                Column {
+                                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                    SheetTextField(
+                                        value = location,
+                                        onValueChange = { location = it },
+                                        placeholder = "Location or Video Call",
+                                        textColor = textColor,
+                                        mutedColor = mutedColor
+                                    )
+                                }
                             }
                         }
 
@@ -328,14 +328,16 @@ fun GlassFormSheetOverlay(
                                 )
                             }
 
-                            if (activePicker == SheetPicker.Color) {
-                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
-                                GlassColorPicker(
-                                    color = eventColor,
-                                    onColorChange = { eventColor = it },
-                                    surface = false,
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp)
-                                )
+                            SheetAnimatedDrawer(visible = activePicker == SheetPicker.Color) {
+                                Column {
+                                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                    GlassColorPicker(
+                                        color = eventColor,
+                                        onColorChange = { eventColor = it },
+                                        surface = false,
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -384,57 +386,63 @@ fun GlassFormSheetOverlay(
                                 )
                             }
 
-                            if (activePicker == SheetPicker.Date) {
-                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
-                                GlassDatePicker(
-                                    selectedDate = selectedDate,
-                                    onSelectDate = { selectedDate = it },
-                                    surface = false,
-                                    tint = accent,
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp)
-                                )
-                            }
-
-                            if (!allDay) {
-                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("Time", fontSize = 15.sp, color = textColor)
-                                    SheetValuePill(
-                                        text = timeLabel,
-                                        active = activePicker == SheetPicker.Time,
-                                        accent = accent,
-                                        pillBg = pillBg,
-                                        textColor = textColor,
-                                        onClick = {
-                                            activePicker =
-                                                if (activePicker == SheetPicker.Time) null else SheetPicker.Time
-                                        }
+                            SheetAnimatedDrawer(visible = activePicker == SheetPicker.Date) {
+                                Column {
+                                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                    GlassDatePicker(
+                                        selectedDate = selectedDate,
+                                        onSelectDate = { selectedDate = it },
+                                        surface = false,
+                                        tint = accent,
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp)
                                     )
                                 }
+                            }
 
-                                if (activePicker == SheetPicker.Time) {
+                            SheetAnimatedDrawer(visible = !allDay) {
+                                Column {
                                     Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
-                                    GlassTimePicker(
-                                        hour = hour,
-                                        minute = minute,
-                                        onTimeChange = { nextH, nextM ->
-                                            hour = nextH
-                                            minute = nextM
-                                        },
-                                        surface = false,
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Time", fontSize = 15.sp, color = textColor)
+                                        SheetValuePill(
+                                            text = timeLabel,
+                                            active = activePicker == SheetPicker.Time,
+                                            accent = accent,
+                                            pillBg = pillBg,
+                                            textColor = textColor,
+                                            onClick = {
+                                                activePicker =
+                                                    if (activePicker == SheetPicker.Time) null else SheetPicker.Time
+                                            }
+                                        )
+                                    }
+
+                                    SheetAnimatedDrawer(visible = !allDay && activePicker == SheetPicker.Time) {
+                                        Column {
+                                            Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                            GlassTimePicker(
+                                                hour = hour,
+                                                minute = minute,
+                                                onTimeChange = { nextH, nextM ->
+                                                    hour = nextH
+                                                    minute = nextM
+                                                },
+                                                surface = false,
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        // Calendar & Alert group
+                        // Calendar, Alert & Invitees group
                         SheetGroup(groupBg) {
                             Row(
                                 modifier = Modifier
@@ -453,50 +461,53 @@ fun GlassFormSheetOverlay(
                                 )
                             }
 
-                            if (!allDay) {
-                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
+                            SheetAnimatedDrawer(visible = !allDay) {
+                                Column {
+                                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Alert", fontSize = 15.sp, color = textColor)
+                                            val mins = alertMinutes.roundToInt()
+                                            Text(
+                                                text = if (mins == 0) "At time of event" else "$mins min before",
+                                                fontSize = 13.sp,
+                                                color = mutedColor
+                                            )
+                                        }
+                                        GlassSlider(
+                                            value = alertMinutes,
+                                            onValueChange = { alertMinutes = it },
+                                            valueRange = 0f..60f,
+                                            step = 15f,
+                                            ticks = true,
+                                            tint = accent
+                                        )
+                                    }
+                                }
+                            }
+
+                            SheetAnimatedDrawer(visible = calendarIdx == 2) {
+                                Column {
+                                    Box(Modifier.fillMaxWidth().height(0.8.dp).background(dividerColor))
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Alert", fontSize = 15.sp, color = textColor)
-                                        val mins = alertMinutes.roundToInt()
-                                        Text(
-                                            text = if (mins == 0) "At time of event" else "$mins min before",
-                                            fontSize = 13.sp,
-                                            color = mutedColor
-                                        )
+                                        Text("Invitees", fontSize = 15.sp, color = textColor)
+                                        Text("Design Team (4)", fontSize = 14.sp, color = mutedColor)
                                     }
-                                    GlassSlider(
-                                        value = alertMinutes,
-                                        onValueChange = { alertMinutes = it },
-                                        valueRange = 0f..60f,
-                                        step = 15f,
-                                        ticks = true,
-                                        tint = accent
-                                    )
-                                }
-                            }
-                        }
-
-                        if (calendarIdx == 2) {
-                            SheetGroup(groupBg) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Invitees", fontSize = 15.sp, color = textColor)
-                                    Text("Design Team (4)", fontSize = 14.sp, color = mutedColor)
                                 }
                             }
                         }
@@ -599,5 +610,25 @@ private fun SheetTextField(
             cursorBrush = SolidColor(textColor),
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@Composable
+private fun SheetAnimatedDrawer(
+    visible: Boolean,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
+            expandFrom = Alignment.Top
+        ) + fadeIn(animationSpec = tween(220)),
+        exit = shrinkVertically(
+            animationSpec = spring(dampingRatio = 0.94f, stiffness = 400f),
+            shrinkTowards = Alignment.Top
+        ) + fadeOut(animationSpec = tween(150))
+    ) {
+        content()
     }
 }

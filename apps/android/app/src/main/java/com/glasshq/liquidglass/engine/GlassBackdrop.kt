@@ -1,12 +1,12 @@
 package com.glasshq.liquidglass.engine
 
-import android.os.Handler
-import android.os.Looper
+import android.view.Choreographer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -37,21 +38,35 @@ class GlassBackdropState(
     var revision: Long by mutableLongStateOf(0L)
         private set
 
-    private val handler = Handler(Looper.getMainLooper())
     private var bumpScheduled = false
+    private var disposed = false
+
+    private val frameCallback = Choreographer.FrameCallback {
+        bumpScheduled = false
+        if (!disposed) {
+            revision++
+        }
+    }
 
     internal fun notifyBackdropDrawn() {
-        if (bumpScheduled) return
+        if (disposed || bumpScheduled) return
         bumpScheduled = true
-        handler.post {
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    internal fun dispose() {
+        disposed = true
+        if (bumpScheduled) {
             bumpScheduled = false
-            revision++
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
         }
     }
 
     /** Call immediately during continuous animations or scroll if needed. */
     fun invalidateGlass() {
-        revision++
+        if (!disposed) {
+            revision++
+        }
     }
 }
 
@@ -88,13 +103,24 @@ fun GlassBackdropHost(
     val backdropLayer = rememberGraphicsLayer()
     val state = remember(backdropLayer) { GlassBackdropState(backdropLayer) }
 
+    DisposableEffect(state) {
+        onDispose { state.dispose() }
+    }
+
     Box(modifier = modifier) {
+        // Dedicated graphicsLayer isolates backdrop redraws from foreground glass invalidations.
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer()
                 .onGloballyPositioned { coords ->
-                    state.coordinates = coords
-                    state.sizePx = Size(coords.size.width.toFloat(), coords.size.height.toFloat())
+                    if (state.coordinates !== coords) {
+                        state.coordinates = coords
+                    }
+                    val newSize = Size(coords.size.width.toFloat(), coords.size.height.toFloat())
+                    if (state.sizePx != newSize) {
+                        state.sizePx = newSize
+                    }
                 }
                 .drawWithContent {
                     backdropLayer.record {
@@ -107,11 +133,18 @@ fun GlassBackdropHost(
             backdrop()
         }
 
-        CompositionLocalProvider(
-            LocalGlassBackdrop provides state,
-            LocalGlassTheme provides theme
+        // Dedicated graphicsLayer prevents foreground child invalidations from dirtying backdrop.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer()
         ) {
-            content()
+            CompositionLocalProvider(
+                LocalGlassBackdrop provides state,
+                LocalGlassTheme provides theme
+            ) {
+                content()
+            }
         }
     }
 }

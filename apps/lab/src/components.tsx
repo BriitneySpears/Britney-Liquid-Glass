@@ -289,12 +289,29 @@ const shortMonths = [
 
 const pad2 = (value: number) => String(value).padStart(2, "0");
 
+function SheetDrawer({
+  open,
+  sep = true,
+  children,
+}: {
+  readonly open: boolean;
+  readonly sep?: boolean | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="sheet-drawer" data-open={open}>
+      <div className="sheet-drawer-clip" inert={!open || undefined}>
+        {sep && <div className="sheet-sep" aria-hidden="true" />}
+        {children}
+      </div>
+    </div>
+  );
+}
+
 const FormSheet: Component = ({ tint }) => {
   const dialog = useRef<HTMLDialogElement>(null);
-  const bodyRef = useRef<HTMLFormElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
   const [phase, setPhase] = useState<"closed" | "opening" | "open" | "closing">("closed");
-  const [bodyHeight, setBodyHeight] = useState<number | undefined>(undefined);
   const [compact, setCompact] = useState(() => matchMedia("(max-width: 700px)").matches);
 
   const [title, setTitle] = useState("Design Review");
@@ -342,18 +359,6 @@ const FormSheet: Component = ({ tint }) => {
     sync();
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
-  }, []);
-
-  useLayoutEffect(() => {
-    const content = bodyRef.current;
-    if (!content) return;
-    const update = () => {
-      if (content.offsetHeight > 0) setBodyHeight(content.offsetHeight);
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(content);
-    return () => observer.disconnect();
   }, []);
 
   useLayoutEffect(() => () => window.clearTimeout(closeTimer.current), []);
@@ -411,12 +416,8 @@ const FormSheet: Component = ({ tint }) => {
               <Icon name="check" />
             </GlassButton>
           </header>
-          <div
-            className="form-sheet-clip"
-            style={bodyHeight === undefined ? undefined : { height: bodyHeight }}
-          >
+          <div className="form-sheet-clip">
             <form
-              ref={bodyRef}
               id="form-sheet-form"
               className="form-sheet-body"
               onSubmit={(event) => {
@@ -439,7 +440,7 @@ const FormSheet: Component = ({ tint }) => {
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                 />
-                {calendar !== "Personal" && (
+                <SheetDrawer open={calendar !== "Personal"}>
                   <input
                     type="text"
                     className="sheet-input"
@@ -447,7 +448,7 @@ const FormSheet: Component = ({ tint }) => {
                     value={location}
                     onChange={(event) => setLocation(event.target.value)}
                   />
-                )}
+                </SheetDrawer>
               </div>
 
               <div className="sheet-group">
@@ -465,7 +466,7 @@ const FormSheet: Component = ({ tint }) => {
                     {activeColorName}
                   </button>
                 </div>
-                {activePicker === "color" && (
+                <SheetDrawer open={activePicker === "color"}>
                   <div className="sheet-picker-panel">
                     <GlassColorPicker
                       surface={false}
@@ -474,7 +475,7 @@ const FormSheet: Component = ({ tint }) => {
                       className="sheet-picker-fill"
                     />
                   </div>
-                )}
+                </SheetDrawer>
               </div>
 
               <div className="sheet-group">
@@ -489,7 +490,7 @@ const FormSheet: Component = ({ tint }) => {
                     tint={accent}
                   />
                 </div>
-                <div className="sheet-row">
+                <div className="sheet-row sheet-sep">
                   <span>Date</span>
                   <button
                     type="button"
@@ -502,7 +503,7 @@ const FormSheet: Component = ({ tint }) => {
                     {formattedDate}
                   </button>
                 </div>
-                {activePicker === "date" && (
+                <SheetDrawer open={activePicker === "date"}>
                   <div className="sheet-picker-panel">
                     <GlassDatePicker
                       surface={false}
@@ -512,37 +513,35 @@ const FormSheet: Component = ({ tint }) => {
                       className="sheet-picker-fill"
                     />
                   </div>
-                )}
-                {!allDay && (
-                  <>
-                    <div className="sheet-row">
-                      <span>Time</span>
-                      <button
-                        type="button"
-                        className="sheet-value-pill"
-                        data-active={activePicker === "time"}
-                        onClick={() =>
-                          setActivePicker((prev) => (prev === "time" ? null : "time"))
-                        }
-                      >
-                        {formattedTime}
-                      </button>
+                </SheetDrawer>
+                <SheetDrawer open={!allDay}>
+                  <div className="sheet-row">
+                    <span>Time</span>
+                    <button
+                      type="button"
+                      className="sheet-value-pill"
+                      data-active={activePicker === "time"}
+                      onClick={() =>
+                        setActivePicker((prev) => (prev === "time" ? null : "time"))
+                      }
+                    >
+                      {formattedTime}
+                    </button>
+                  </div>
+                  <SheetDrawer open={!allDay && activePicker === "time"}>
+                    <div className="sheet-picker-panel sheet-picker-center">
+                      <GlassTimePicker
+                        surface={false}
+                        hour={hour}
+                        minute={minute}
+                        onTimeChange={(nextH, nextM) => {
+                          setHour(nextH);
+                          setMinute(nextM);
+                        }}
+                      />
                     </div>
-                    {activePicker === "time" && (
-                      <div className="sheet-picker-panel sheet-picker-center">
-                        <GlassTimePicker
-                          surface={false}
-                          hour={hour}
-                          minute={minute}
-                          onTimeChange={(nextH, nextM) => {
-                            setHour(nextH);
-                            setMinute(nextM);
-                          }}
-                        />
-                      </div>
-                    )}
-                  </>
-                )}
+                  </SheetDrawer>
+                </SheetDrawer>
               </div>
 
               <div className="sheet-group">
@@ -560,7 +559,7 @@ const FormSheet: Component = ({ tint }) => {
                     ))}
                   </GlassSegmented>
                 </div>
-                {!allDay && (
+                <SheetDrawer open={!allDay}>
                   <div className="sheet-row sheet-row-stack">
                     <div className="sheet-row-head">
                       <span>Alert</span>
@@ -579,16 +578,14 @@ const FormSheet: Component = ({ tint }) => {
                       aria-label="Alert minutes"
                     />
                   </div>
-                )}
-              </div>
-              {calendar === "Shared" && (
-                <div className="sheet-group">
+                </SheetDrawer>
+                <SheetDrawer open={calendar === "Shared"}>
                   <div className="sheet-row">
                     <span>Invitees</span>
                     <span className="sheet-muted">Design Team (4)</span>
                   </div>
-                </div>
-              )}
+                </SheetDrawer>
+              </div>
               <div className="sheet-group">
                 <textarea
                   rows={calendar === "Personal" ? 2 : 3}

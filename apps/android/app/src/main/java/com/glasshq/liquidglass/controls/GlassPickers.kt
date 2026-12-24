@@ -1,6 +1,14 @@
 package com.glasshq.liquidglass.controls
 
 import android.graphics.Color as AndroidColor
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -410,7 +418,12 @@ fun GlassDatePicker(
         val rows = (totalCells + 6) / 7
 
         Column(
-            modifier = Modifier.widthIn(max = 312.dp).fillMaxWidth(),
+            modifier = Modifier
+                .widthIn(max = 312.dp)
+                .fillMaxWidth()
+                .animateContentSize(
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f)
+                ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -654,128 +667,142 @@ fun GlassColorPicker(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            when (modeIdx) {
-                0 -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                    ) {
-                        for (row in 0 until 8) {
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                for (col in 0 until 12) {
-                                    val cellColor = APPLE_GRID_COLORS[row * 12 + col]
-                                    val selected = cellColor.toArgb() == selectedArgb
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .aspectRatio(1f)
-                                            .background(cellColor)
-                                            .then(
-                                                if (selected) {
-                                                    Modifier.border(2.dp, Color.White, RoundedCornerShape(3.dp))
-                                                } else Modifier
-                                            )
-                                            .clickable {
-                                                syncHsvFromColor(cellColor)
-                                                onColorChange(cellColor)
-                                            }
+            AnimatedContent(
+                targetState = modeIdx,
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(220)) togetherWith
+                        fadeOut(animationSpec = tween(140)))
+                        .using(
+                            SizeTransform(clip = true) { _, _ ->
+                                spring(dampingRatio = 0.88f, stiffness = 360f)
+                            }
+                        )
+                },
+                label = "colorPickerMode"
+            ) { currentMode ->
+                when (currentMode) {
+                    0 -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                        ) {
+                            for (row in 0 until 8) {
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    for (col in 0 until 12) {
+                                        val cellColor = APPLE_GRID_COLORS[row * 12 + col]
+                                        val selected = cellColor.toArgb() == selectedArgb
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(1f)
+                                                .background(cellColor)
+                                                .then(
+                                                    if (selected) {
+                                                        Modifier.border(2.dp, Color.White, RoundedCornerShape(3.dp))
+                                                    } else Modifier
+                                                )
+                                                .clickable {
+                                                    syncHsvFromColor(cellColor)
+                                                    onColorChange(cellColor)
+                                                }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    1 -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(150.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .pointerInput(hue) {
+                                        detectTapGestures { offset ->
+                                            val s = (offset.x / size.width).coerceIn(0f, 1f)
+                                            val v = (1f - offset.y / size.height).coerceIn(0f, 1f)
+                                            sat = s
+                                            brightness = v
+                                            onColorChange(Color.hsv(hue, s, v))
+                                        }
+                                    }
+                                    .pointerInput(hue) {
+                                        detectDragGestures { change, _ ->
+                                            change.consume()
+                                            val s = (change.position.x / size.width).coerceIn(0f, 1f)
+                                            val v = (1f - change.position.y / size.height).coerceIn(0f, 1f)
+                                            sat = s
+                                            brightness = v
+                                            onColorChange(Color.hsv(hue, s, v))
+                                        }
+                                    }
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue, 1f, 1f))))
+                                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+                                    val cx = sat * size.width
+                                    val cy = (1f - brightness) * size.height
+                                    drawCircle(
+                                        color = Color.White,
+                                        radius = 9.dp.toPx(),
+                                        center = Offset(cx, cy),
+                                        style = Stroke(width = 2.5.dp.toPx())
                                     )
                                 }
                             }
+                            GlassSlider(
+                                value = hue,
+                                onValueChange = { nextHue ->
+                                    hue = nextHue
+                                    onColorChange(Color.hsv(nextHue, sat, brightness))
+                                },
+                                valueRange = 0f..360f,
+                                step = 1f,
+                                tint = Color.hsv(hue, 1f, 1f)
+                            )
                         }
                     }
-                }
-                1 -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(150.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .pointerInput(hue) {
-                                    detectTapGestures { offset ->
-                                        val s = (offset.x / size.width).coerceIn(0f, 1f)
-                                        val v = (1f - offset.y / size.height).coerceIn(0f, 1f)
-                                        sat = s
-                                        brightness = v
-                                        onColorChange(Color.hsv(hue, s, v))
-                                    }
-                                }
-                                .pointerInput(hue) {
-                                    detectDragGestures { change, _ ->
-                                        change.consume()
-                                        val s = (change.position.x / size.width).coerceIn(0f, 1f)
-                                        val v = (1f - change.position.y / size.height).coerceIn(0f, 1f)
-                                        sat = s
-                                        brightness = v
-                                        onColorChange(Color.hsv(hue, s, v))
-                                    }
-                                }
-                        ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue, 1f, 1f))))
-                                drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
-                                val cx = sat * size.width
-                                val cy = (1f - brightness) * size.height
-                                drawCircle(
-                                    color = Color.White,
-                                    radius = 9.dp.toPx(),
-                                    center = Offset(cx, cy),
-                                    style = Stroke(width = 2.5.dp.toPx())
-                                )
-                            }
+                    else -> {
+                        val r = (color.red * 255f).roundToInt().coerceIn(0, 255)
+                        val g = (color.green * 255f).roundToInt().coerceIn(0, 255)
+                        val b = (color.blue * 255f).roundToInt().coerceIn(0, 255)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ColorChannelSlider(
+                                label = "Red",
+                                value = r,
+                                tint = Color(0xFFFF3B30),
+                                onChange = { nextR ->
+                                    val c = Color(nextR / 255f, g / 255f, b / 255f, 1f)
+                                    syncHsvFromColor(c)
+                                    onColorChange(c)
+                                },
+                                textColor = textColor
+                            )
+                            ColorChannelSlider(
+                                label = "Green",
+                                value = g,
+                                tint = Color(0xFF34C759),
+                                onChange = { nextG ->
+                                    val c = Color(r / 255f, nextG / 255f, b / 255f, 1f)
+                                    syncHsvFromColor(c)
+                                    onColorChange(c)
+                                },
+                                textColor = textColor
+                            )
+                            ColorChannelSlider(
+                                label = "Blue",
+                                value = b,
+                                tint = Color(0xFF0088FF),
+                                onChange = { nextB ->
+                                    val c = Color(r / 255f, g / 255f, nextB / 255f, 1f)
+                                    syncHsvFromColor(c)
+                                    onColorChange(c)
+                                },
+                                textColor = textColor
+                            )
                         }
-                        GlassSlider(
-                            value = hue,
-                            onValueChange = { nextHue ->
-                                hue = nextHue
-                                onColorChange(Color.hsv(nextHue, sat, brightness))
-                            },
-                            valueRange = 0f..360f,
-                            step = 1f,
-                            tint = Color.hsv(hue, 1f, 1f)
-                        )
-                    }
-                }
-                else -> {
-                    val r = (color.red * 255f).roundToInt().coerceIn(0, 255)
-                    val g = (color.green * 255f).roundToInt().coerceIn(0, 255)
-                    val b = (color.blue * 255f).roundToInt().coerceIn(0, 255)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ColorChannelSlider(
-                            label = "Red",
-                            value = r,
-                            tint = Color(0xFFFF3B30),
-                            onChange = { nextR ->
-                                val c = Color(nextR / 255f, g / 255f, b / 255f, 1f)
-                                syncHsvFromColor(c)
-                                onColorChange(c)
-                            },
-                            textColor = textColor
-                        )
-                        ColorChannelSlider(
-                            label = "Green",
-                            value = g,
-                            tint = Color(0xFF34C759),
-                            onChange = { nextG ->
-                                val c = Color(r / 255f, nextG / 255f, b / 255f, 1f)
-                                syncHsvFromColor(c)
-                                onColorChange(c)
-                            },
-                            textColor = textColor
-                        )
-                        ColorChannelSlider(
-                            label = "Blue",
-                            value = b,
-                            tint = Color(0xFF0088FF),
-                            onChange = { nextB ->
-                                val c = Color(r / 255f, g / 255f, nextB / 255f, 1f)
-                                syncHsvFromColor(c)
-                                onColorChange(c)
-                            },
-                            textColor = textColor
-                        )
                     }
                 }
             }
