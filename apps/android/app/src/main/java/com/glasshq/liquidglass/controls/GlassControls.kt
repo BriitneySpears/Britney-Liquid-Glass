@@ -1,7 +1,5 @@
 package com.glasshq.liquidglass.controls
 
-import android.graphics.RuntimeShader
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -54,8 +52,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -75,7 +71,8 @@ import com.glasshq.liquidglass.engine.GlassMaterial
 import com.glasshq.liquidglass.engine.GlassMotionMath
 import com.glasshq.liquidglass.engine.GlassRadius
 import com.glasshq.liquidglass.engine.GlassRecipe
-import com.glasshq.liquidglass.engine.GlassShader
+import com.glasshq.liquidglass.engine.GlassRenderMode
+import com.glasshq.liquidglass.engine.GlassShaderState
 import com.glasshq.liquidglass.engine.GlassSpring
 import com.glasshq.liquidglass.engine.GlassSurface
 import com.glasshq.liquidglass.engine.LocalGlassBackdrop
@@ -100,8 +97,8 @@ private class ControlPosCache {
 private fun DrawScope.drawLiftedLens(
     backdropState: GlassBackdropState?,
     myCoords: LayoutCoordinates?,
-    glassLayer: androidx.compose.ui.graphics.layer.GraphicsLayer,
-    runtimeShader: RuntimeShader?,
+    shaderState: GlassShaderState,
+    renderMode: GlassRenderMode,
     material: GlassMaterial,
     centerXDp: Float,
     centerYDp: Float,
@@ -125,8 +122,8 @@ private fun DrawScope.drawLiftedLens(
     drawLiquidGlassSurface(
         backdropState = backdropState,
         myCoords = myCoords,
-        glassLayer = glassLayer,
-        runtimeShader = runtimeShader,
+        shaderState = shaderState,
+        renderMode = renderMode,
         shapes = shapes,
         radii = radii,
         count = 1,
@@ -134,8 +131,7 @@ private fun DrawScope.drawLiftedLens(
         softDp = 0f,
         recipe = recipe,
         dark = dark,
-        fallbackTint = null,
-        fallbackRadius = GlassRadius.Capsule
+        fallbackTint = null
     )
 }
 
@@ -208,10 +204,8 @@ fun GlassSwitch(
         }
     }
 
-    val glassLayer = rememberGraphicsLayer()
-    val runtimeShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(GlassShader.LIQUID_GLASS_AGSL) else null
-    }
+    val shaderState = remember { GlassShaderState() }
+    val renderMode = theme.effectiveRenderMode()
     var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var posTick by remember { mutableLongStateOf(0L) }
     val lastPos = remember { ControlPosCache() }
@@ -220,7 +214,6 @@ fun GlassSwitch(
         modifier = modifier
             .size(width = 63.dp, height = 28.dp)
             .alpha(if (enabled) 1f else 0.45f)
-            .graphicsLayer()
             .onGloballyPositioned { coords ->
                 if (myCoords !== coords) myCoords = coords
                 val bdCoords = backdropState?.coordinates
@@ -341,8 +334,8 @@ fun GlassSwitch(
                     drawLiftedLens(
                         backdropState = backdropState,
                         myCoords = myCoords,
-                        glassLayer = glassLayer,
-                        runtimeShader = runtimeShader,
+                        shaderState = shaderState,
+                        renderMode = renderMode,
                         material = GlassMaterial.Knob,
                         centerXDp = cxDp,
                         centerYDp = cyDp,
@@ -432,10 +425,8 @@ fun GlassSlider(
         }
     }
 
-    val glassLayer = rememberGraphicsLayer()
-    val runtimeShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(GlassShader.LIQUID_GLASS_AGSL) else null
-    }
+    val shaderState = remember { GlassShaderState() }
+    val renderMode = theme.effectiveRenderMode()
     var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var posTick by remember { mutableLongStateOf(0L) }
     val lastPos = remember { ControlPosCache() }
@@ -445,7 +436,6 @@ fun GlassSlider(
             .fillMaxWidth()
             .height(34.dp)
             .alpha(if (enabled) 1f else 0.45f)
-            .graphicsLayer()
             .onGloballyPositioned { coords ->
                 if (myCoords !== coords) myCoords = coords
                 val bdCoords = backdropState?.coordinates
@@ -591,8 +581,8 @@ fun GlassSlider(
                     drawLiftedLens(
                         backdropState = backdropState,
                         myCoords = myCoords,
-                        glassLayer = glassLayer,
-                        runtimeShader = runtimeShader,
+                        shaderState = shaderState,
+                        renderMode = renderMode,
                         material = GlassMaterial.Thumb,
                         centerXDp = centerXDp,
                         centerYDp = centerYDp,
@@ -681,10 +671,8 @@ fun GlassSegmented(
         }
     }
 
-    val glassLayer = rememberGraphicsLayer()
-    val runtimeShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(GlassShader.LIQUID_GLASS_AGSL) else null
-    }
+    val shaderState = remember { GlassShaderState() }
+    val renderMode = theme.effectiveRenderMode()
     var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var posTick by remember { mutableLongStateOf(0L) }
     val lastPos = remember { ControlPosCache() }
@@ -710,7 +698,6 @@ fun GlassSegmented(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer()
                 .onSizeChanged { newSize ->
                     val nextWidthDp = newSize.width / densityValue
                     if (abs(nextWidthDp - widthDp) > 0.5f) {
@@ -768,8 +755,8 @@ fun GlassSegmented(
                         drawLiftedLens(
                             backdropState = backdropState,
                             myCoords = myCoords,
-                            glassLayer = glassLayer,
-                            runtimeShader = runtimeShader,
+                            shaderState = shaderState,
+                            renderMode = renderMode,
                             material = GlassMaterial.Lens,
                             centerXDp = cxDp,
                             centerYDp = cyDp,
@@ -938,10 +925,8 @@ fun GlassTabBar(
         }
     }
 
-    val glassLayer = rememberGraphicsLayer()
-    val runtimeShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(GlassShader.LIQUID_GLASS_AGSL) else null
-    }
+    val shaderState = remember { GlassShaderState() }
+    val renderMode = theme.effectiveRenderMode()
     var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var posTick by remember { mutableLongStateOf(0L) }
     val lastPos = remember { ControlPosCache() }
@@ -1029,7 +1014,6 @@ fun GlassTabBar(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer()
                     .drawWithContent {
                         @Suppress("UNUSED_EXPRESSION")
                         tick
@@ -1069,8 +1053,8 @@ fun GlassTabBar(
                             drawLiftedLens(
                                 backdropState = backdropState,
                                 myCoords = myCoords,
-                                glassLayer = glassLayer,
-                                runtimeShader = runtimeShader,
+                                shaderState = shaderState,
+                                renderMode = renderMode,
                                 material = GlassMaterial.Lens,
                                 centerXDp = cxDp,
                                 centerYDp = cyDp,

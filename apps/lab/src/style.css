@@ -70,7 +70,7 @@ legend::first-letter {
 
 /* ---- Stage ---- */
 
-main {
+.lab-main {
   position: relative;
   min-height: 300vh;
   margin-inline-start: var(--panel);
@@ -481,7 +481,7 @@ article {
   :root:not([data-lg-sizes="touch"]) {
     --icon: 18px;
     --between: 6px;
-    & main {
+    & .lab-main {
       font-size: 13px;
     }
   }
@@ -524,7 +524,7 @@ article {
   .panel label {
     padding: 9px 10px;
   }
-  main {
+  .lab-main {
     padding-bottom: var(--tray);
   }
   .stage {

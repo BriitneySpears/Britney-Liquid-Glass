@@ -1,12 +1,13 @@
 package com.glasshq.liquidglass.engine
 
-import android.view.Choreographer
+import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -14,59 +15,50 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 @Stable
-class GlassBackdropState(
-    val layer: GraphicsLayer
-) {
+class GlassBackdropState {
     var coordinates: LayoutCoordinates? by mutableStateOf(null)
         internal set
 
     var sizePx: Size by mutableStateOf(Size.Zero)
         internal set
 
+    /** Immutable ARGB_8888 snapshot for flicker-free AGSL `BitmapShader` sampling. */
+    var bitmap: Bitmap? by mutableStateOf(null)
+        internal set
+
+    /** Pre-blurred tiny snapshot for smooth `Blur` mode and Android 9–12 fallback. */
+    var blurredImageBitmap: ImageBitmap? by mutableStateOf(null)
+        internal set
+
+    /** Incremented only when [bitmap] or [blurredImageBitmap] actually updates. */
     var revision: Long by mutableLongStateOf(0L)
+        internal set
+
+    /** Requests a fresh one-shot snapshot if an app manually updates its static backdrop. */
+    var manualCaptureTick: Long by mutableLongStateOf(0L)
         private set
 
-    private var bumpScheduled = false
-    private var disposed = false
-
-    private val frameCallback = Choreographer.FrameCallback {
-        bumpScheduled = false
-        if (!disposed) {
-            revision++
-        }
-    }
-
-    internal fun notifyBackdropDrawn() {
-        if (disposed || bumpScheduled) return
-        bumpScheduled = true
-        Choreographer.getInstance().postFrameCallback(frameCallback)
-    }
-
-    internal fun dispose() {
-        disposed = true
-        if (bumpScheduled) {
-            bumpScheduled = false
-            Choreographer.getInstance().removeFrameCallback(frameCallback)
-        }
-    }
-
-    /** Call immediately during continuous animations or scroll if needed. */
     fun invalidateGlass() {
-        if (!disposed) {
-            revision++
-        }
+        manualCaptureTick++
     }
 }
 
@@ -75,7 +67,8 @@ data class GlassThemeConfig(
     val material: GlassMaterial = GlassMaterial.Regular,
     val appearance: GlassAppearance = GlassAppearance.Auto,
     val systemDark: Boolean = false,
-    val defaultTint: Color? = null
+    val defaultTint: Color? = null,
+    val renderMode: GlassRenderMode = GlassRenderMode.Auto
 ) {
     fun isDark(overrideAppearance: GlassAppearance? = null): Boolean {
         return when (overrideAppearance ?: appearance) {
@@ -84,35 +77,93 @@ data class GlassThemeConfig(
             GlassAppearance.Auto -> systemDark
         }
     }
+
+    fun effectiveRenderMode(): GlassRenderMode {
+        return when (renderMode) {
+            GlassRenderMode.Auto -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    GlassRenderMode.Shader
+                } else {
+                    GlassRenderMode.Blur
+                }
+            }
+            else -> renderMode
+        }
+    }
 }
 
 val LocalGlassBackdrop = compositionLocalOf<GlassBackdropState?> { null }
 val LocalGlassTheme = compositionLocalOf { GlassThemeConfig() }
 
 /**
- * Captures the backdrop into a GPU `GraphicsLayer` with zero CPU readback,
- * then provides it to all Liquid Glass surfaces drawn inside [content].
+ * Provides a flicker-free immutable backdrop snapshot to all Liquid Glass surfaces inside [content].
+ *
+ * Unlike nested `GraphicsLayer.record` + `RenderEffect` feedback loops, static backdrops are
+ * captured **once** per [captureKey] or size change into a downscaled `ARGB_8888` bitmap.
+ * For continuously animated backdrops, pass a ring-buffered [externalBitmap] and [externalRevision].
  */
 @Composable
 fun GlassBackdropHost(
     modifier: Modifier = Modifier,
     theme: GlassThemeConfig = GlassThemeConfig(),
+    captureKey: Any? = null,
+    externalBitmap: Bitmap? = null,
+    externalRevision: Long = 0L,
     backdrop: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val backdropLayer = rememberGraphicsLayer()
-    val state = remember(backdropLayer) { GlassBackdropState(backdropLayer) }
+    val captureLayer = rememberGraphicsLayer()
+    val state = remember { GlassBackdropState() }
+    var recordRequested by remember { mutableStateOf(true) }
 
-    DisposableEffect(state) {
-        onDispose { state.dispose() }
+    // Trigger a one-shot capture whenever static backdrop inputs change.
+    LaunchedEffect(captureKey, state.sizePx, state.manualCaptureTick, externalBitmap == null) {
+        if (externalBitmap != null) {
+            recordRequested = false
+            return@LaunchedEffect
+        }
+        if (state.sizePx.width < 1f || state.sizePx.height < 1f) return@LaunchedEffect
+
+        recordRequested = true
+        // Wait two frames so layout and drawable painters finish rendering into captureLayer.
+        withFrameNanos { }
+        withFrameNanos { }
+
+        val rawBitmap = try {
+            captureLayer.toImageBitmap().asAndroidBitmap()
+        } catch (_: Throwable) {
+            null
+        }
+        recordRequested = false
+
+        if (rawBitmap != null) {
+            val pair = withContext(Dispatchers.Default) {
+                val sharp = prepareBackdropBitmap(rawBitmap, maxDimension = 720)
+                val blurred = createBlurredSnapshot(sharp, targetWidth = 120, radius = 5)
+                sharp to blurred.asImageBitmap()
+            }
+            state.bitmap = pair.first
+            state.blurredImageBitmap = pair.second
+            state.revision++
+        }
+    }
+
+    // For animated external bitmaps (e.g. Moving backdrop), publish directly with zero readback.
+    LaunchedEffect(externalBitmap, externalRevision) {
+        val bmp = externalBitmap ?: return@LaunchedEffect
+        recordRequested = false
+        val blurred = withContext(Dispatchers.Default) {
+            createBlurredSnapshot(bmp, targetWidth = 96, radius = 4).asImageBitmap()
+        }
+        state.bitmap = bmp
+        state.blurredImageBitmap = blurred
+        state.revision++
     }
 
     Box(modifier = modifier) {
-        // Dedicated graphicsLayer isolates backdrop redraws from foreground glass invalidations.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer()
                 .onGloballyPositioned { coords ->
                     if (state.coordinates !== coords) {
                         state.coordinates = coords
@@ -123,28 +174,108 @@ fun GlassBackdropHost(
                     }
                 }
                 .drawWithContent {
-                    backdropLayer.record {
-                        this@drawWithContent.drawContent()
+                    if (externalBitmap == null && recordRequested && size.width >= 1f && size.height >= 1f) {
+                        captureLayer.record {
+                            this@drawWithContent.drawContent()
+                        }
+                        drawLayer(captureLayer)
+                    } else {
+                        drawContent()
                     }
-                    drawLayer(backdropLayer)
-                    state.notifyBackdropDrawn()
                 }
         ) {
             backdrop()
         }
 
-        // Dedicated graphicsLayer prevents foreground child invalidations from dirtying backdrop.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer()
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             CompositionLocalProvider(
                 LocalGlassBackdrop provides state,
                 LocalGlassTheme provides theme
             ) {
                 content()
             }
+        }
+    }
+}
+
+private fun prepareBackdropBitmap(src: Bitmap, maxDimension: Int): Bitmap {
+    val soft = if (src.config == Bitmap.Config.HARDWARE) {
+        src.copy(Bitmap.Config.ARGB_8888, false) ?: src
+    } else if (src.config != Bitmap.Config.ARGB_8888) {
+        src.copy(Bitmap.Config.ARGB_8888, false) ?: src
+    } else {
+        src
+    }
+    val maxSide = max(soft.width, soft.height)
+    if (maxSide <= maxDimension) {
+        // Make an independent immutable copy so Skia never shares mutable backing storage.
+        return soft.copy(Bitmap.Config.ARGB_8888, false) ?: soft
+    }
+    val scale = maxDimension.toFloat() / maxSide.toFloat()
+    val w = max(1, (soft.width * scale).roundToInt())
+    val h = max(1, (soft.height * scale).roundToInt())
+    return Bitmap.createScaledBitmap(soft, w, h, true)
+}
+
+private fun createBlurredSnapshot(src: Bitmap, targetWidth: Int, radius: Int): Bitmap {
+    val aspect = if (src.width > 0) src.height.toFloat() / src.width.toFloat() else 1f
+    val w = targetWidth.coerceIn(16, max(16, src.width))
+    val h = (w * aspect).roundToInt().coerceIn(16, 260)
+    val scaled = Bitmap.createScaledBitmap(src, w, h, true)
+    val work = if (scaled.config == Bitmap.Config.ARGB_8888 && scaled.isMutable) {
+        scaled
+    } else {
+        scaled.copy(Bitmap.Config.ARGB_8888, true) ?: return scaled
+    }
+
+    val pixels = IntArray(w * h)
+    val temp = IntArray(w * h)
+    work.getPixels(pixels, 0, w, 0, 0, w, h)
+
+    repeat(2) {
+        boxBlurHorizontal(pixels, temp, w, h, radius)
+        boxBlurVertical(temp, pixels, w, h, radius)
+    }
+
+    work.setPixels(pixels, 0, w, 0, 0, w, h)
+    return work
+}
+
+private fun boxBlurHorizontal(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
+    val count = radius * 2 + 1
+    for (y in 0 until h) {
+        val row = y * w
+        for (x in 0 until w) {
+            var r = 0
+            var g = 0
+            var b = 0
+            for (k in -radius..radius) {
+                val ix = min(w - 1, max(0, x + k))
+                val c = src[row + ix]
+                r += (c shr 16) and 0xFF
+                g += (c shr 8) and 0xFF
+                b += c and 0xFF
+            }
+            dst[row + x] = (0xFF shl 24) or ((r / count) shl 16) or ((g / count) shl 8) or (b / count)
+        }
+    }
+}
+
+private fun boxBlurVertical(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
+    val count = radius * 2 + 1
+    for (x in 0 until w) {
+        for (y in 0 until h) {
+            var r = 0
+            var g = 0
+            var b = 0
+            for (k in -radius..radius) {
+                val iy = min(h - 1, max(0, y + k))
+                val c = src[iy * w + x]
+                r += (c shr 16) and 0xFF
+                g += (c shr 8) and 0xFF
+                b += c and 0xFF
+            }
+            dst[y * w + x] = (0xFF shl 24) or ((r / count) shl 16) or ((g / count) shl 8) or (b / count)
         }
     }
 }

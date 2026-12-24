@@ -74,6 +74,7 @@ import com.glasshq.liquidglass.engine.GlassButton
 import com.glasshq.liquidglass.engine.GlassGroup
 import com.glasshq.liquidglass.engine.GlassMaterial
 import com.glasshq.liquidglass.engine.GlassRadius
+import com.glasshq.liquidglass.engine.GlassRenderMode
 import com.glasshq.liquidglass.engine.GlassSurface
 import com.glasshq.liquidglass.engine.GlassThemeConfig
 import com.glasshq.liquidglass.engine.LocalGlassTheme
@@ -109,6 +110,7 @@ fun LabScreen() {
     var backdrop by remember { mutableStateOf(BackdropKind.Day) }
     var material by remember { mutableStateOf(GlassMaterial.Regular) }
     var appearance by remember { mutableStateOf(GlassAppearance.Auto) }
+    var renderMode by remember { mutableStateOf(GlassRenderMode.Auto) }
     var tintOption by remember { mutableStateOf(TintOption.None) }
     var settingsOpen by remember { mutableStateOf(false) }
     var sheetOpen by remember { mutableStateOf(false) }
@@ -124,8 +126,11 @@ fun LabScreen() {
         material = material,
         appearance = appearance,
         systemDark = effectiveDark,
-        defaultTint = null
+        defaultTint = null,
+        renderMode = renderMode
     )
+
+    val (movingBitmap, movingRevision) = rememberMovingBackdropState(active = backdrop == BackdropKind.Moving)
 
     val tint = tintOption.color
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -134,8 +139,11 @@ fun LabScreen() {
     GlassBackdropHost(
         modifier = Modifier.fillMaxSize(),
         theme = theme,
+        captureKey = backdrop to effectiveDark,
+        externalBitmap = if (backdrop == BackdropKind.Moving) movingBitmap else null,
+        externalRevision = movingRevision,
         backdrop = {
-            LabBackdrop(kind = backdrop, dark = effectiveDark)
+            LabBackdrop(kind = backdrop, dark = effectiveDark, movingBitmap = movingBitmap)
         }
     ) {
         // Main scrollable stage
@@ -271,6 +279,8 @@ fun LabScreen() {
                         onMaterialChange = { material = it },
                         appearance = appearance,
                         onAppearanceChange = { appearance = it },
+                        renderMode = renderMode,
+                        onRenderModeChange = { renderMode = it },
                         tint = tintOption,
                         onTintChange = { tintOption = it },
                         onClose = { settingsOpen = false }
@@ -535,6 +545,8 @@ private fun SettingsPanel(
     onMaterialChange: (GlassMaterial) -> Unit,
     appearance: GlassAppearance,
     onAppearanceChange: (GlassAppearance) -> Unit,
+    renderMode: GlassRenderMode,
+    onRenderModeChange: (GlassRenderMode) -> Unit,
     tint: TintOption,
     onTintChange: (TintOption) -> Unit,
     onClose: () -> Unit
@@ -630,6 +642,22 @@ private fun SettingsPanel(
                             )
                         }
                     )
+                }
+            }
+
+            SettingGroup("Render mode", textColor) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    GlassRenderMode.entries.forEach { item ->
+                        OptionChip(
+                            label = item.label,
+                            selected = renderMode == item,
+                            dark = isDark,
+                            onClick = { onRenderModeChange(item) }
+                        )
+                    }
                 }
             }
 

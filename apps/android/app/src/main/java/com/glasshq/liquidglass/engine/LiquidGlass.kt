@@ -1,8 +1,5 @@
 package com.glasshq.liquidglass.engine
 
-import android.graphics.RenderEffect as PlatformRenderEffect
-import android.graphics.RuntimeShader
-import android.graphics.Shader
 import android.os.Build
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -38,15 +35,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -54,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.isActive
@@ -108,7 +103,8 @@ val LocalGlassGroup = compositionLocalOf<GlassGroupState?> { null }
 
 /**
  * Draws a single piece of Liquid Glass using Apple's quartz-optics AGSL shader on Android 13+
- * (or blurred/translucent glass fallback on older Android versions).
+ * via direct `BitmapShader` + `Canvas.drawRect` (zero nested `GraphicsLayer` flicker),
+ * pre-blurred bitmap crop in `Blur` mode / Android 9–12, or translucent specular rim in `Lite` mode.
  */
 @Composable
 fun GlassSurface(
@@ -128,6 +124,7 @@ fun GlassSurface(
     val groupState = LocalGlassGroup.current
     val resolvedMaterial = material ?: theme.material
     val resolvedTint = tint ?: theme.defaultTint
+    val renderMode = theme.effectiveRenderMode()
     val isDark = theme.isDark(appearance)
 
     val flex = remember(interactive) { if (interactive) GlassFlex() else null }
@@ -151,12 +148,7 @@ fun GlassSurface(
         }
     }
 
-    val glassLayer = rememberGraphicsLayer()
-    val runtimeShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            RuntimeShader(GlassShader.LIQUID_GLASS_AGSL)
-        } else null
-    }
+    val shaderState = remember { GlassShaderState() }
     var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var posTick by remember { mutableLongStateOf(0L) }
     val lastPos = remember { PosCache() }
@@ -194,7 +186,7 @@ fun GlassSurface(
         }
     } else Modifier
 
-    // When inside a GlassGroup, the group draws our melted glass shape; we only update our flex/bounds & draw content.
+    // When inside a GlassGroup, the group draws our melted glass shape; we only update flex/bounds & draw content.
     val drawModifier = if (groupState != null) {
         Modifier
             .onGloballyPositioned { coords ->
@@ -290,8 +282,8 @@ fun GlassSurface(
                 drawLiquidGlassSurface(
                     backdropState = backdropState,
                     myCoords = myCoords,
-                    glassLayer = glassLayer,
-                    runtimeShader = runtimeShader,
+                    shaderState = shaderState,
+                    renderMode = renderMode,
                     shapes = shapes,
                     radii = radii,
                     count = 1,
@@ -299,8 +291,7 @@ fun GlassSurface(
                     softDp = 0f,
                     recipe = recipe,
                     dark = isDark,
-                    fallbackTint = resolvedTint,
-                    fallbackRadius = radius
+                    fallbackTint = resolvedTint
                 )
 
                 if (sx != 1f || sy != 1f || oxDp != 0f || oyDp != 0f) {
@@ -322,7 +313,6 @@ fun GlassSurface(
         modifier = modifier
             .then(if (onClick != null) Modifier.semantics { role = Role.Button } else Modifier)
             .then(interactiveModifier)
-            .graphicsLayer()
             .then(drawModifier),
         contentAlignment = contentAlignment
     ) {
@@ -351,15 +341,11 @@ fun GlassGroup(
     val theme = LocalGlassTheme.current
     val resolvedMaterial = material ?: theme.material
     val resolvedTint = tint ?: theme.defaultTint
+    val renderMode = theme.effectiveRenderMode()
     val isDark = theme.isDark(appearance)
 
     val groupState = remember(melt) { GlassGroupState(melt.value) }
-    val glassLayer = rememberGraphicsLayer()
-    val runtimeShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            RuntimeShader(GlassShader.LIQUID_GLASS_AGSL)
-        } else null
-    }
+    val shaderState = remember { GlassShaderState() }
     var groupCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var posTick by remember { mutableLongStateOf(0L) }
     val lastPos = remember { PosCache() }
@@ -376,7 +362,6 @@ fun GlassGroup(
     ) {
         Row(
             modifier = modifier
-                .graphicsLayer()
                 .onGloballyPositioned { coords ->
                     if (groupCoords !== coords) groupCoords = coords
                     if (groupState.groupCoords !== coords) groupState.groupCoords = coords
@@ -441,8 +426,8 @@ fun GlassGroup(
                         drawLiquidGlassSurface(
                             backdropState = backdropState,
                             myCoords = groupCoords,
-                            glassLayer = glassLayer,
-                            runtimeShader = runtimeShader,
+                            shaderState = shaderState,
+                            renderMode = renderMode,
                             shapes = shapes,
                             radii = radii,
                             count = members.size,
@@ -450,8 +435,7 @@ fun GlassGroup(
                             softDp = 0f,
                             recipe = recipe,
                             dark = isDark,
-                            fallbackTint = resolvedTint,
-                            fallbackRadius = GlassRadius.Capsule
+                            fallbackTint = resolvedTint
                         )
                     }
 
@@ -477,9 +461,7 @@ fun GlassButton(
     content: @Composable RowScope.() -> Unit
 ) {
     GlassSurface(
-        modifier = modifier
-            .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
-            .let { if (!enabled) it else it },
+        modifier = modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
         radius = radius,
         material = material,
         appearance = appearance,
@@ -546,8 +528,8 @@ internal fun fillShapeArrays(
 internal fun DrawScope.drawLiquidGlassSurface(
     backdropState: GlassBackdropState?,
     myCoords: LayoutCoordinates?,
-    glassLayer: androidx.compose.ui.graphics.layer.GraphicsLayer,
-    runtimeShader: RuntimeShader?,
+    shaderState: GlassShaderState,
+    renderMode: GlassRenderMode,
     shapes: FloatArray,
     radii: FloatArray,
     count: Int,
@@ -555,154 +537,166 @@ internal fun DrawScope.drawLiquidGlassSurface(
     softDp: Float,
     recipe: FloatArray,
     dark: Boolean,
-    fallbackTint: Color?,
-    fallbackRadius: GlassRadius
+    fallbackTint: Color?
 ) {
+    val safeCount = count.coerceIn(0, 8)
+    if (safeCount == 0) return
+
+    val outsetPx = ceil(max(GlassRecipe.outset(recipe), 4f) * density)
+    var minX = Float.MAX_VALUE
+    var minY = Float.MAX_VALUE
+    var maxX = -Float.MAX_VALUE
+    var maxY = -Float.MAX_VALUE
+    for (i in 0 until safeCount) {
+        val base = i * 4
+        val cxPx = shapes[base] * density
+        val cyPx = shapes[base + 1] * density
+        val hwPx = shapes[base + 2] * density
+        val hhPx = shapes[base + 3] * density
+        minX = min(minX, cxPx - hwPx - outsetPx)
+        minY = min(minY, cyPx - hhPx - outsetPx)
+        maxX = max(maxX, cxPx + hwPx + outsetPx)
+        maxY = max(maxY, cyPx + hhPx + outsetPx)
+    }
+
     val backdropCoords = backdropState?.coordinates
-    val canSampleBackdrop =
+    val bdW = backdropState?.sizePx?.width ?: 0f
+    val bdH = backdropState?.sizePx?.height ?: 0f
+    val hasCoords =
         backdropState != null &&
-            backdropState.sizePx.width >= 1f &&
-            backdropState.sizePx.height >= 1f &&
+            bdW >= 1f &&
+            bdH >= 1f &&
             backdropCoords != null &&
             backdropCoords.isAttached &&
             myCoords != null &&
             myCoords.isAttached
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && runtimeShader != null && canSampleBackdrop) {
+    val bmp = backdropState?.bitmap
+    if (renderMode == GlassRenderMode.Shader &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        hasCoords &&
+        bmp != null
+    ) {
         val offsetInBackdrop = backdropCoords!!.localPositionOf(myCoords!!, Offset.Zero)
-        val marginDp = max(GlassRecipe.outset(recipe), min(GlassRecipe.reach(recipe), 72f)).coerceIn(8f, 72f)
-        val marginPx = ceil(marginDp * density)
-        val bdW = backdropState!!.sizePx.width
-        val bdH = backdropState.sizePx.height
-        if (offsetInBackdrop.x + size.width + marginPx < 0f ||
-            offsetInBackdrop.x - marginPx > bdW ||
-            offsetInBackdrop.y + size.height + marginPx < 0f ||
-            offsetInBackdrop.y - marginPx > bdH
+        if (offsetInBackdrop.x + maxX < 0f ||
+            offsetInBackdrop.x + minX > bdW ||
+            offsetInBackdrop.y + maxY < 0f ||
+            offsetInBackdrop.y + minY > bdH
         ) {
             return
         }
 
-        val expandedW = (size.width + 2f * marginPx).roundToInt().coerceAtLeast(1)
-        val expandedH = (size.height + 2f * marginPx).roundToInt().coerceAtLeast(1)
+        val shader = shaderState.bindBackdrop(bmp)
+        if (shader != null) {
+            val scaleX = bmp.width.toFloat() / bdW.coerceAtLeast(1f)
+            val scaleY = bmp.height.toFloat() / bdH.coerceAtLeast(1f)
 
-        glassLayer.record(size = IntSize(expandedW, expandedH)) {
-            translate(
-                left = marginPx - offsetInBackdrop.x,
-                top = marginPx - offsetInBackdrop.y
-            ) {
-                drawLayer(backdropState.layer)
-            }
-        }
-
-        val bdLeft = marginPx - offsetInBackdrop.x
-        val bdTop = marginPx - offsetInBackdrop.y
-        val bdRight = bdLeft + bdW.coerceAtLeast(1f)
-        val bdBottom = bdTop + bdH.coerceAtLeast(1f)
-
-        GlassShader.bindUniforms(
-            shader = runtimeShader,
-            density = density,
-            marginPx = marginPx,
-            backdropBoundsPx = floatArrayOf(bdLeft, bdTop, bdRight, bdBottom),
-            shapesDp = shapes,
-            radiiDp = radii,
-            count = count,
-            meltDp = meltDp,
-            softDp = softDp,
-            recipe = recipe,
-            dark = dark
-        )
-
-        glassLayer.renderEffect = PlatformRenderEffect
-            .createRuntimeShaderEffect(runtimeShader, "uBackdrop")
-            .asComposeRenderEffect()
-
-        translate(left = -marginPx, top = -marginPx) {
-            drawLayer(glassLayer)
-        }
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canSampleBackdrop) {
-        // Android 12 (API 31-32): Real backdrop RenderEffect blur + highlights + rim
-        val offsetInBackdrop = backdropCoords!!.localPositionOf(myCoords!!, Offset.Zero)
-        val bdW = backdropState!!.sizePx.width
-        val bdH = backdropState.sizePx.height
-        if (offsetInBackdrop.x + size.width < 0f ||
-            offsetInBackdrop.x > bdW ||
-            offsetInBackdrop.y + size.height < 0f ||
-            offsetInBackdrop.y > bdH
-        ) {
-            return
-        }
-
-        val blurPx = max(recipe[GlassRecipe.FILL_BLUR], recipe[GlassRecipe.BLUR]) * density
-        val w = size.width.roundToInt().coerceAtLeast(1)
-        val h = size.height.roundToInt().coerceAtLeast(1)
-        val path = buildRoundedPath(size, fallbackRadius, density)
-
-        glassLayer.record(size = IntSize(w, h)) {
-            translate(left = -offsetInBackdrop.x, top = -offsetInBackdrop.y) {
-                drawLayer(backdropState.layer)
-            }
-        }
-        glassLayer.renderEffect = if (blurPx > 0.5f) {
-            PlatformRenderEffect
-                .createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
-                .asComposeRenderEffect()
-        } else {
-            null
-        }
-        clipPath(path) {
-            drawLayer(glassLayer)
-        }
-        drawFallbackOverlay(path, dark, fallbackTint)
-    } else {
-        // Android 9-11 fallback
-        val path = buildRoundedPath(size, fallbackRadius, density)
-        drawFallbackOverlay(path, dark, fallbackTint)
-    }
-}
-
-private fun buildRoundedPath(size: Size, radius: GlassRadius, density: Float): Path {
-    val maxR = min(size.width, size.height) / 2f
-    val (tl, tr, br, bl) = when (radius) {
-        GlassRadius.Capsule -> listOf(maxR, maxR, maxR, maxR)
-        is GlassRadius.Uniform -> {
-            val r = min(radius.dp * density, maxR)
-            listOf(r, r, r, r)
-        }
-        is GlassRadius.Corners -> listOf(
-            min(radius.topLeftDp * density, maxR),
-            min(radius.topRightDp * density, maxR),
-            min(radius.bottomRightDp * density, maxR),
-            min(radius.bottomLeftDp * density, maxR)
-        )
-    }
-    return Path().apply {
-        addRoundRect(
-            RoundRect(
-                left = 0f,
-                top = 0f,
-                right = size.width,
-                bottom = size.height,
-                topLeftCornerRadius = CornerRadius(tl, tl),
-                topRightCornerRadius = CornerRadius(tr, tr),
-                bottomRightCornerRadius = CornerRadius(br, br),
-                bottomLeftCornerRadius = CornerRadius(bl, bl)
+            GlassShader.bindUniforms(
+                shader = shader,
+                density = density,
+                backdropOffsetX = offsetInBackdrop.x,
+                backdropOffsetY = offsetInBackdrop.y,
+                backdropScaleX = scaleX,
+                backdropScaleY = scaleY,
+                backdropBmpW = bmp.width.toFloat(),
+                backdropBmpH = bmp.height.toFloat(),
+                shapesDp = shapes,
+                radiiDp = radii,
+                count = safeCount,
+                meltDp = meltDp,
+                softDp = softDp,
+                recipe = recipe,
+                dark = dark
             )
-        )
+
+            drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.drawRect(minX, minY, maxX, maxY, shaderState.paint)
+            }
+            return
+        }
+    }
+
+    val blurred = backdropState?.blurredImageBitmap
+    val useBlur = renderMode != GlassRenderMode.Lite && hasCoords && blurred != null
+    val offsetInBackdrop = if (useBlur) backdropCoords!!.localPositionOf(myCoords!!, Offset.Zero) else Offset.Zero
+
+    for (i in 0 until safeCount) {
+        val base = i * 4
+        val cxPx = shapes[base] * density
+        val cyPx = shapes[base + 1] * density
+        val hwPx = shapes[base + 2] * density
+        val hhPx = shapes[base + 3] * density
+        val left = cxPx - hwPx
+        val top = cyPx - hhPx
+        val right = cxPx + hwPx
+        val bottom = cyPx + hhPx
+        val path = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    left = left,
+                    top = top,
+                    right = right,
+                    bottom = bottom,
+                    topLeftCornerRadius = CornerRadius(radii[base] * density, radii[base] * density),
+                    topRightCornerRadius = CornerRadius(radii[base + 1] * density, radii[base + 1] * density),
+                    bottomRightCornerRadius = CornerRadius(radii[base + 2] * density, radii[base + 2] * density),
+                    bottomLeftCornerRadius = CornerRadius(radii[base + 3] * density, radii[base + 3] * density)
+                )
+            )
+        }
+
+        if (useBlur && blurred != null) {
+            val bw = blurred.width
+            val bh = blurred.height
+            val dstW = (right - left).roundToInt()
+            val dstH = (bottom - top).roundToInt()
+            if (dstW >= 1 && dstH >= 1 &&
+                offsetInBackdrop.x + right >= 0f &&
+                offsetInBackdrop.x + left <= bdW &&
+                offsetInBackdrop.y + bottom >= 0f &&
+                offsetInBackdrop.y + top <= bdH
+            ) {
+                val srcL = ((offsetInBackdrop.x + left) * bw / bdW).roundToInt().coerceIn(0, bw - 1)
+                val srcT = ((offsetInBackdrop.y + top) * bh / bdH).roundToInt().coerceIn(0, bh - 1)
+                val srcR = ((offsetInBackdrop.x + right) * bw / bdW).roundToInt().coerceIn(srcL + 1, bw)
+                val srcB = ((offsetInBackdrop.y + bottom) * bh / bdH).roundToInt().coerceIn(srcT + 1, bh)
+                clipPath(path) {
+                    drawImage(
+                        image = blurred,
+                        srcOffset = IntOffset(srcL, srcT),
+                        srcSize = IntSize(srcR - srcL, srcB - srcT),
+                        dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                        dstSize = IntSize(dstW, dstH)
+                    )
+                }
+            }
+        }
+
+        drawFallbackOverlay(path, dark, fallbackTint, hasBlur = useBlur)
     }
 }
 
-private fun DrawScope.drawFallbackOverlay(path: Path, dark: Boolean, tint: Color?) {
-    val baseColor = if (dark) Color(0x881C1E24) else Color(0x99F8FAFC)
+private fun DrawScope.drawFallbackOverlay(
+    path: Path,
+    dark: Boolean,
+    tint: Color?,
+    hasBlur: Boolean
+) {
+    val baseColor = when {
+        hasBlur && dark -> Color(0x661C1E24)
+        hasBlur -> Color(0x66F8FAFC)
+        dark -> Color(0x8C1C1E24)
+        else -> Color(0x9EF8FAFC)
+    }
     drawPath(path, baseColor)
     if (tint != null && tint.alpha > 0f) {
         drawPath(path, tint.copy(alpha = 0.28f))
     }
     val highlight = Brush.verticalGradient(
         colors = listOf(
-            Color.White.copy(alpha = if (dark) 0.26f else 0.65f),
+            Color.White.copy(alpha = if (dark) 0.28f else 0.72f),
             Color.Transparent,
-            Color.White.copy(alpha = if (dark) 0.10f else 0.22f)
+            Color.White.copy(alpha = if (dark) 0.12f else 0.26f)
         )
     )
     drawPath(path, brush = highlight, style = Stroke(width = 1.2f * density))

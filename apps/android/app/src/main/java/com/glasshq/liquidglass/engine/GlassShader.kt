@@ -1,12 +1,65 @@
 package com.glasshq.liquidglass.engine
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Paint
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.Stable
+
+/**
+ * Selectable rendering backend for Liquid Glass on Android.
+ * - [Auto]: Uses [Shader] on Android 13+ (API 33+) and [Blur] on Android 9–12.
+ * - [Shader]: Full AGSL quartz-optics shader sampling an immutable `BitmapShader` (no nested layers).
+ * - [Blur]: Pre-blurred downscaled backdrop snapshot with glass tint and specular rim.
+ * - [Lite]: Ultra-light translucent surface with specular rim (zero backdrop sampling).
+ */
+enum class GlassRenderMode(val label: String) {
+    Auto("Auto"),
+    Shader("Shader"),
+    Blur("Blur"),
+    Lite("Lite")
+}
+
+/**
+ * Holds a per-surface [RuntimeShader], cached [BitmapShader], and [Paint] so rendering
+ * directly onto the Canvas avoids allocating objects or mutating `RenderEffect` during draw.
+ */
+@Stable
+class GlassShaderState {
+    internal val runtimeShader: RuntimeShader? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            RuntimeShader(GlassShader.LIQUID_GLASS_AGSL)
+        } else null
+
+    internal val paint: Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var cachedBitmap: Bitmap? = null
+    private var cachedBitmapShader: BitmapShader? = null
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    internal fun bindBackdrop(bitmap: Bitmap): RuntimeShader? {
+        val shader = runtimeShader ?: return null
+        if (cachedBitmap !== bitmap) {
+            val bs = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            cachedBitmap = bitmap
+            cachedBitmapShader = bs
+            shader.setInputShader("uBackdrop", bs)
+            paint.shader = shader
+        } else if (paint.shader !== shader && cachedBitmapShader != null) {
+            paint.shader = shader
+        }
+        return shader
+    }
+}
 
 /**
  * AGSL port of `packages/liquid-glass/src/render/glass.frag` for Android 13+ (API 33+).
- * Runs directly on the GPU via `RenderEffect.createRuntimeShaderEffect(shader, "uBackdrop")`.
+ *
+ * Rendered directly via `Canvas.drawRect` with `RuntimeShader` + `BitmapShader` (instead of
+ * nested `GraphicsLayer.record` + `RenderEffect.createRuntimeShaderEffect`), which eliminates
+ * HWUI double-buffering flicker on 120Hz Android 13/14 devices such as Xiaomi HyperOS.
  */
 object GlassShader {
 
@@ -14,8 +67,9 @@ object GlassShader {
 uniform shader uBackdrop;
 uniform float uDensity;
 uniform float uPixel;
-uniform float2 uMargin;
-uniform float4 uBackdropBounds;
+uniform float2 uBackdropOffset;
+uniform float2 uBackdropScale;
+uniform float2 uBackdropSize;
 
 uniform int uCount;
 uniform float4 uShape[8];
@@ -181,9 +235,10 @@ float3 field(float2 p) {
 }
 
 float3 sampleAt(float2 pDp) {
-    float2 minB = uBackdropBounds.xy + 0.5;
-    float2 maxB = max(minB, uBackdropBounds.zw - 0.5);
-    float2 pos = clamp(pDp * uDensity + uMargin, minB, maxB);
+    float2 bdPx = pDp * uDensity + uBackdropOffset;
+    float2 bmPx = bdPx * uBackdropScale;
+    float2 maxB = max(float2(0.5), uBackdropSize - 0.5);
+    float2 pos = clamp(bmPx, float2(0.5), maxB);
     half4 c = uBackdrop.eval(pos);
     return c.a > 0.001 ? clamp(float3(c.rgb) / float(c.a), 0.0, 1.0) : float3(0.0);
 }
@@ -358,7 +413,7 @@ float3 deepen(float3 c, float hairline) {
 }
 
 half4 main(float2 fragCoord) {
-    float2 p = (fragCoord - uMargin) / uDensity;
+    float2 p = fragCoord / uDensity;
     float3 shape = field(p);
     float distance = shape.x;
     float2 normal = shape.yz;
@@ -445,8 +500,12 @@ half4 main(float2 fragCoord) {
     fun bindUniforms(
         shader: RuntimeShader,
         density: Float,
-        marginPx: Float,
-        backdropBoundsPx: FloatArray,
+        backdropOffsetX: Float,
+        backdropOffsetY: Float,
+        backdropScaleX: Float,
+        backdropScaleY: Float,
+        backdropBmpW: Float,
+        backdropBmpH: Float,
         shapesDp: FloatArray,
         radiiDp: FloatArray,
         count: Int,
@@ -457,14 +516,9 @@ half4 main(float2 fragCoord) {
     ) {
         shader.setFloatUniform("uDensity", density)
         shader.setFloatUniform("uPixel", 1f / density)
-        shader.setFloatUniform("uMargin", marginPx, marginPx)
-        shader.setFloatUniform(
-            "uBackdropBounds",
-            backdropBoundsPx[0],
-            backdropBoundsPx[1],
-            backdropBoundsPx[2],
-            backdropBoundsPx[3]
-        )
+        shader.setFloatUniform("uBackdropOffset", backdropOffsetX, backdropOffsetY)
+        shader.setFloatUniform("uBackdropScale", backdropScaleX, backdropScaleY)
+        shader.setFloatUniform("uBackdropSize", backdropBmpW, backdropBmpH)
         shader.setIntUniform("uCount", count.coerceIn(0, 8))
         shader.setFloatUniform("uShape", shapesDp)
         shader.setFloatUniform("uRadii", radiiDp)
