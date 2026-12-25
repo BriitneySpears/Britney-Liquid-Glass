@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.3
+
+- Renamed the package to `@BriitneySpears/liquid-glass` and switched releases to attach the packed
+  `.tgz` tarball directly to GitHub Releases (no `npmjs.com` publish or `NPM_TOKEN` required).
+- Added and upgraded interactive iOS-style controls shipped inside the package (`styles.css`
+  included): `GlassDatePicker` (with smooth directional month transitions and 3D month/year wheel),
+  `GlassTimePicker`, `GlassColorPicker` (synced HSV/RGB/HEX with EyeDropper), and
+  `GlassPickerView`.
+- Kept calendar day highlights circular at any width directly inside the library stylesheet.
+- Optimized WebGL and Android AGSL glass rendering without changing the optical look: precomputed
+  trigonometric uniforms on CPU, replaced extra full SDF evaluations inside the chromatic fringe
+  loop with first-order edge steps, added safe shadow/ring SDF early-outs, reused typed buffers,
+  and upgraded Android's CPU backdrop blur to an exact `O(w * h)` sliding-window pass.
+
 ## 0.1.2
 
 - No more flashes on iPhone and iPad. Glass was drawn in a worker, whose pictures Safari put on screen

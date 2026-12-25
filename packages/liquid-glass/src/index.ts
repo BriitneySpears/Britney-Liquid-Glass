@@ -1,4 +1,4 @@
-/** Liquid Glass without a framework. The React components are in `@glass-hq/liquid-glass/react`. */
+/** Liquid Glass without a framework. The React components are in `@BriitneySpears/liquid-glass/react`. */
 
 import { pressable } from "./controls/press";
 import { theEngine } from "./scene/engine";

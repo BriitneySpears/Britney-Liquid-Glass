@@ -104,6 +104,8 @@ uniform float4 uTint0;
 uniform float4 uTint1;
 uniform float4 uTint2;
 uniform float uTintOut;
+uniform float4 uCosines;
+uniform float2 uFringeAxis;
 
 const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 const float EXPANSION = 1.516390;
@@ -310,16 +312,17 @@ float3 fringed(float2 p, float3 shape) {
     float band = uRecipe[FRINGE] != 0.0 ? unit(1.0 + shape.x / max(uRecipe[FRINGE_BAND], 0.001)) : 0.0;
     float3 c = lens(p, shape);
     if (band <= 0.0) return c;
-    float a = uRecipe[FRINGE_ANGLE];
     float2 spread = uRecipe[FRINGE] * float2(
-        sin(a) * shape.y + cos(a) * shape.z,
-        cos(a) * shape.y - sin(a) * shape.z
+        uFringeAxis.x * shape.y + uFringeAxis.y * shape.z,
+        uFringeAxis.y * shape.y - uFringeAxis.x * shape.z
     );
     float3 sum = float3(0.0);
     for (int i = -2; i <= 2; i++) {
         float s = float(i) * 0.5;
-        float2 q = p + s * spread;
-        sum += (i == 0 ? c : lens(q, field(q))) * float3(max(0.0, s), 1.0 - abs(s), max(0.0, -s));
+        float2 delta = s * spread;
+        float2 q = p + delta;
+        float3 approx = float3(shape.x + dot(delta, shape.yz), shape.yz);
+        sum += (i == 0 ? c : lens(q, approx)) * float3(max(0.0, s), 1.0 - abs(s), max(0.0, -s));
     }
     return mix(c, sum * float3(0.666667, 0.5, 0.666667), band);
 }
@@ -399,7 +402,7 @@ float rim(float distance, float2 normal) {
         inner = unit((shifted + height) / uPixel + 0.5);
     }
     float envelope = radial * inner * unit(depth / uPixel + 0.5);
-    float cosine = cos(uRecipe[RIM_SPREAD]);
+    float cosine = uCosines.x;
     float2 lobes = unit2((float2(normal.x, -normal.x) - cosine) / max(1.0 - cosine, 0.0001)) * envelope;
     return shine(lobes.x, uRecipe[RIM_AMOUNT]) + shine(lobes.y, uRecipe[RIM_AMOUNT]);
 }
@@ -421,7 +424,11 @@ half4 main(float2 fragCoord) {
     float covered = unit(0.5 - distance / uPixel);
 
     float4 result = float4(0.0);
-    if (covered < 1.0 && uRecipe[SHADOW_OPACITY] > 0.002) {
+    if (
+        covered < 1.0 &&
+        uRecipe[SHADOW_OPACITY] > 0.002 &&
+        distance - abs(uRecipe[SHADOW_OFFSET]) <= max(uRecipe[SHADOW_RADIUS], 0.001) * 2.0
+    ) {
         float d = field(p - float2(0.0, uRecipe[SHADOW_OFFSET])).x;
         float a = falloff(d / max(uRecipe[SHADOW_RADIUS], 0.001)) * uRecipe[SHADOW_OPACITY];
         result = float4(float3(uRecipe[SHADOW_RED], uRecipe[SHADOW_GREEN], uRecipe[SHADOW_BLUE]), 1.0)
@@ -433,7 +440,11 @@ half4 main(float2 fragCoord) {
         result = mix(result, float4(tinted(c), 1.0), covered);
     }
 
-    if (uRecipe[RING_OPACITY] > 0.005 && (covered > 0.0 || uRecipe[RING_MASK] < 1.0)) {
+    if (
+        uRecipe[RING_OPACITY] > 0.005 &&
+        (covered > 0.0 || uRecipe[RING_MASK] < 1.0) &&
+        abs(distance) <= abs(uRecipe[RING_OFFSET]) + uRecipe[RING_WIDTH] + max(uRecipe[RING_BLUR], 0.001) * 3.0
+    ) {
         float rb = max(uRecipe[RING_BLUR], 0.001);
         float d = field(p - float2(0.0, uRecipe[RING_OFFSET])).x / rb;
         float band = unit(
@@ -467,8 +478,8 @@ half4 main(float2 fragCoord) {
     }
 
     if (uRecipe[HIGHLIGHT] > 0.0 && distance < uPixel) {
-        float cosine = cos(uRecipe[HIGHLIGHT_SPREAD]);
-        float soft = cos(uRecipe[HIGHLIGHT_SPREAD] * 0.65);
+        float cosine = uCosines.y;
+        float soft = uCosines.z;
         float light = 0.0;
         for (int dir = -1; dir <= 1; dir += 2) {
             float up = float(dir);
@@ -565,5 +576,19 @@ half4 main(float2 fragCoord) {
         shader.setFloatUniform("uTint2", tint[8], tint[9], tint[10], tint[11])
 
         shader.setFloatUniform("uTintOut", if (dark) 0f else 1f)
+        val highlightSpread = recipe[GlassRecipe.HIGHLIGHT_SPREAD].toDouble()
+        val fringeAngle = recipe[GlassRecipe.FRINGE_ANGLE].toDouble()
+        shader.setFloatUniform(
+            "uCosines",
+            kotlin.math.cos(recipe[GlassRecipe.RIM_SPREAD].toDouble()).toFloat(),
+            kotlin.math.cos(highlightSpread).toFloat(),
+            kotlin.math.cos(highlightSpread * 0.65).toFloat(),
+            0f
+        )
+        shader.setFloatUniform(
+            "uFringeAxis",
+            kotlin.math.sin(fringeAngle).toFloat(),
+            kotlin.math.cos(fringeAngle).toFloat()
+        )
     }
 }

@@ -32,6 +32,10 @@ uniform vec4 uBleed[3];
 uniform vec4 uTint[3];
 // On light glass the tint reaches as far out as the hairline does.
 uniform bool uTintOut;
+// Precomputed cosines: (cos(rimSpread), cos(highlightSpread), cos(highlightSpread * 0.65), 0).
+uniform vec4 uCosines;
+// Precomputed fringe axis: (sin(fringeAngle), cos(fringeAngle)).
+uniform vec2 uFringeAxis;
 
 out vec4 color;
 
@@ -183,16 +187,18 @@ vec3 fringed(vec2 p, vec3 shape) {
   float band = uRecipe[fringe] != 0.0 ? unit(1.0 + shape.x / uRecipe[fringeBand]) : 0.0;
   vec3 c = lens(p, shape);
   if (band <= 0.0) return c;
-  float a = uRecipe[fringeAngle];
   vec2 spread = uRecipe[fringe] * vec2(
-    sin(a) * shape.y + cos(a) * shape.z,
-    cos(a) * shape.y - sin(a) * shape.z
+    uFringeAxis.x * shape.y + uFringeAxis.y * shape.z,
+    uFringeAxis.y * shape.y - uFringeAxis.x * shape.z
   );
   vec3 sum = vec3(0.0);
   for (int i = -3; i <= 3; i++) {
     float s = float(i) / 3.0;
-    vec2 q = p + s * spread;
-    sum += (i == 0 ? c : lens(q, field(q))) * vec3(max(0.0, s), 1.0 - abs(s), max(0.0, -s));
+    vec2 delta = s * spread;
+    vec2 q = p + delta;
+    // First-order SDF step along the edge normal avoids 6 extra full field() evaluations per pixel.
+    vec3 approx = vec3(shape.x + dot(delta, shape.yz), shape.yz);
+    sum += (i == 0 ? c : lens(q, approx)) * vec3(max(0.0, s), 1.0 - abs(s), max(0.0, -s));
   }
   return mix(c, sum * vec3(0.5, 1.0 / 3.0, 0.5), band);
 }
@@ -275,7 +281,7 @@ float rim(float distance, vec2 normal) {
     inner = unit((shifted + height) / uPixel + 0.5);
   }
   float envelope = radial * inner * unit(depth / uPixel + 0.5);
-  float cosine = cos(uRecipe[rimSpread]);
+  float cosine = uCosines.x;
   vec2 lobes = unit2((vec2(normal.x, -normal.x) - cosine) / max(1.0 - cosine, 1e-4)) * envelope;
   return shine(lobes.x, uRecipe[rimAmount]) + shine(lobes.y, uRecipe[rimAmount]);
 }
@@ -297,7 +303,11 @@ void main() {
   float covered = unit(0.5 - distance / uPixel);
 
   vec4 result = vec4(0.0);
-  if (covered < 1.0 && uRecipe[shadowOpacity] > 0.0) {
+  if (
+    covered < 1.0 &&
+    uRecipe[shadowOpacity] > 0.0 &&
+    distance - abs(uRecipe[shadowOffset]) <= uRecipe[shadowRadius] * 2.0
+  ) {
     float d = field(p - vec2(0.0, uRecipe[shadowOffset])).x;
     float a = falloff(d / uRecipe[shadowRadius]) * uRecipe[shadowOpacity];
     result = vec4(vec3(uRecipe[shadowRed], uRecipe[shadowGreen], uRecipe[shadowBlue]), 1.0)
@@ -309,7 +319,11 @@ void main() {
     result = mix(result, vec4(tinted(c), 1.0), covered);
   }
 
-  if (uRecipe[ringOpacity] > 0.0 && (covered > 0.0 || uRecipe[ringMask] < 1.0)) {
+  if (
+    uRecipe[ringOpacity] > 0.0 &&
+    (covered > 0.0 || uRecipe[ringMask] < 1.0) &&
+    abs(distance) <= abs(uRecipe[ringOffset]) + uRecipe[ringWidth] + uRecipe[ringBlur] * 3.0
+  ) {
     float d = field(p - vec2(0.0, uRecipe[ringOffset])).x / uRecipe[ringBlur];
     float band = unit(
       falloff(d * 0.70710678) - falloff((d + uRecipe[ringWidth] / uRecipe[ringBlur]) * 0.70710678)
@@ -341,8 +355,8 @@ void main() {
   }
 
   if (uRecipe[highlight] > 0.0 && distance < uPixel) {
-    float cosine = cos(uRecipe[highlightSpread]);
-    float soft = cos(uRecipe[highlightSpread] * 0.65);
+    float cosine = uCosines.y;
+    float soft = uCosines.z;
     float light = 0.0;
     for (float up = -1.0; up < 2.0; up += 2.0) {
       light += shine(lobe(-distance, 1.0, cosine, normal.y * up, true), 0.5);

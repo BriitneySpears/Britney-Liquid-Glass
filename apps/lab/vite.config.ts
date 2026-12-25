@@ -18,8 +18,8 @@ export default defineConfig({
     alias: useDist
       ? []
       : [
-          { find: /^@glass-hq\/liquid-glass\/react$/, replacement: library("src/react/index.ts") },
-          { find: /^@glass-hq\/liquid-glass$/, replacement: library("src/index.ts") },
+          { find: /^@BriitneySpears\/liquid-glass\/react$/, replacement: library("src/react/index.ts") },
+          { find: /^@BriitneySpears\/liquid-glass$/, replacement: library("src/index.ts") },
         ],
   },
   build: { target: "es2023", outDir: "dist", emptyOutDir: true },

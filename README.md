@@ -4,11 +4,11 @@ Apple's Liquid Glass for the web: it bends, blurs and lights the real page behin
 optics and the motion of iOS 27, in every browser.
 
 ```sh
-npm install @glass-hq/liquid-glass
+npm install @BriitneySpears/liquid-glass
 ```
 
 ```tsx
-import { GlassButton, GlassSurface } from "@glass-hq/liquid-glass/react";
+import { GlassButton, GlassSurface } from "@BriitneySpears/liquid-glass/react";
 
 <GlassSurface className="card" radius={32}>
   <GlassButton onClick={save}>Save</GlassButton>

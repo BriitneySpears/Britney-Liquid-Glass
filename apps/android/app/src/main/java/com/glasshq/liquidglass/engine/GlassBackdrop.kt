@@ -118,6 +118,7 @@ fun GlassBackdropHost(
 ) {
     val captureLayer = rememberGraphicsLayer()
     val state = remember { GlassBackdropState() }
+    val blurScratch = remember { BlurScratch() }
     var recordRequested by remember { mutableStateOf(true) }
 
     // Trigger a one-shot capture whenever static backdrop inputs change.
@@ -143,7 +144,7 @@ fun GlassBackdropHost(
         if (rawBitmap != null) {
             val (sharp, blurredBmp, blurredImg) = withContext(Dispatchers.Default) {
                 val sharpBmp = prepareBackdropBitmap(rawBitmap, maxDimension = 480)
-                val blurBmp = createBlurredSnapshot(sharpBmp, targetWidth = 128, radius = 4, passes = 3)
+                val blurBmp = createBlurredSnapshot(sharpBmp, targetWidth = 128, radius = 4, passes = 3, scratch = blurScratch)
                 Triple(sharpBmp, blurBmp, blurBmp.asImageBitmap())
             }
             state.bitmap = sharp
@@ -158,7 +159,7 @@ fun GlassBackdropHost(
         val bmp = externalBitmap ?: return@LaunchedEffect
         recordRequested = false
         val (blurBmp, blurImg) = withContext(Dispatchers.Default) {
-            val b = createBlurredSnapshot(bmp, targetWidth = 96, radius = 3, passes = 2)
+            val b = createBlurredSnapshot(bmp, targetWidth = 96, radius = 3, passes = 2, scratch = blurScratch)
             b to b.asImageBitmap()
         }
         state.bitmap = bmp
@@ -224,11 +225,24 @@ private fun prepareBackdropBitmap(src: Bitmap, maxDimension: Int): Bitmap {
     return Bitmap.createScaledBitmap(soft, w, h, true)
 }
 
+private class BlurScratch {
+    var pixels: IntArray = IntArray(0)
+    var temp: IntArray = IntArray(0)
+
+    fun ensure(size: Int) {
+        if (pixels.size < size) {
+            pixels = IntArray(size)
+            temp = IntArray(size)
+        }
+    }
+}
+
 private fun createBlurredSnapshot(
     src: Bitmap,
     targetWidth: Int,
     radius: Int,
-    passes: Int = 3
+    passes: Int = 3,
+    scratch: BlurScratch
 ): Bitmap {
     val aspect = if (src.width > 0) src.height.toFloat() / src.width.toFloat() else 1f
     val w = targetWidth.coerceIn(16, max(16, src.width))
@@ -240,54 +254,70 @@ private fun createBlurredSnapshot(
         scaled.copy(Bitmap.Config.ARGB_8888, true) ?: return scaled
     }
 
-    val pixels = IntArray(w * h)
-    val temp = IntArray(w * h)
-    work.getPixels(pixels, 0, w, 0, 0, w, h)
+    val total = w * h
+    synchronized(scratch) {
+        scratch.ensure(total)
+        val pixels = scratch.pixels
+        val temp = scratch.temp
+        work.getPixels(pixels, 0, w, 0, 0, w, h)
 
-    repeat(passes.coerceAtLeast(1)) {
-        boxBlurHorizontal(pixels, temp, w, h, radius)
-        boxBlurVertical(temp, pixels, w, h, radius)
+        repeat(passes.coerceAtLeast(1)) {
+            boxBlurHorizontal(pixels, temp, w, h, radius)
+            boxBlurVertical(temp, pixels, w, h, radius)
+        }
+
+        work.setPixels(pixels, 0, w, 0, 0, w, h)
     }
-
-    work.setPixels(pixels, 0, w, 0, 0, w, h)
     return work
 }
 
+/** Exact O(w * h) sliding-window horizontal box blur with clamped edges. */
 private fun boxBlurHorizontal(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
     val count = radius * 2 + 1
+    val maxX = w - 1
     for (y in 0 until h) {
         val row = y * w
+        var rSum = 0
+        var gSum = 0
+        var bSum = 0
+        for (k in -radius..radius) {
+            val c = src[row + k.coerceIn(0, maxX)]
+            rSum += (c shr 16) and 0xFF
+            gSum += (c shr 8) and 0xFF
+            bSum += c and 0xFF
+        }
         for (x in 0 until w) {
-            var r = 0
-            var g = 0
-            var b = 0
-            for (k in -radius..radius) {
-                val ix = min(w - 1, max(0, x + k))
-                val c = src[row + ix]
-                r += (c shr 16) and 0xFF
-                g += (c shr 8) and 0xFF
-                b += c and 0xFF
-            }
-            dst[row + x] = (0xFF shl 24) or ((r / count) shl 16) or ((g / count) shl 8) or (b / count)
+            dst[row + x] = (0xFF shl 24) or ((rSum / count) shl 16) or ((gSum / count) shl 8) or (bSum / count)
+            val outPx = src[row + max(0, x - radius)]
+            val inPx = src[row + min(maxX, x + radius + 1)]
+            rSum += ((inPx shr 16) and 0xFF) - ((outPx shr 16) and 0xFF)
+            gSum += ((inPx shr 8) and 0xFF) - ((outPx shr 8) and 0xFF)
+            bSum += (inPx and 0xFF) - (outPx and 0xFF)
         }
     }
 }
 
+/** Exact O(w * h) sliding-window vertical box blur with clamped edges. */
 private fun boxBlurVertical(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
     val count = radius * 2 + 1
+    val maxY = h - 1
     for (x in 0 until w) {
+        var rSum = 0
+        var gSum = 0
+        var bSum = 0
+        for (k in -radius..radius) {
+            val c = src[k.coerceIn(0, maxY) * w + x]
+            rSum += (c shr 16) and 0xFF
+            gSum += (c shr 8) and 0xFF
+            bSum += c and 0xFF
+        }
         for (y in 0 until h) {
-            var r = 0
-            var g = 0
-            var b = 0
-            for (k in -radius..radius) {
-                val iy = min(h - 1, max(0, y + k))
-                val c = src[iy * w + x]
-                r += (c shr 16) and 0xFF
-                g += (c shr 8) and 0xFF
-                b += c and 0xFF
-            }
-            dst[y * w + x] = (0xFF shl 24) or ((r / count) shl 16) or ((g / count) shl 8) or (b / count)
+            dst[y * w + x] = (0xFF shl 24) or ((rSum / count) shl 16) or ((gSum / count) shl 8) or (bSum / count)
+            val outPx = src[max(0, y - radius) * w + x]
+            val inPx = src[min(maxY, y + radius + 1) * w + x]
+            rSum += ((inPx shr 16) and 0xFF) - ((outPx shr 16) and 0xFF)
+            gSum += ((inPx shr 8) and 0xFF) - ((outPx shr 8) and 0xFF)
+            bSum += (inPx and 0xFF) - (outPx and 0xFF)
         }
     }
 }

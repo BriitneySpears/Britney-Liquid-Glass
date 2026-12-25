@@ -1,4 +1,4 @@
-# @glass-hq/liquid-glass
+# @BriitneySpears/liquid-glass
 
 Apple's Liquid Glass for the web. It bends, blurs and lights the real page behind it, with the
 optics and the motion of iOS 27, and looks the same in Chrome, Safari, Firefox, Electron and on
@@ -18,7 +18,7 @@ Android.
 ## Install
 
 ```sh
-npm install @glass-hq/liquid-glass
+npm install @BriitneySpears/liquid-glass
 ```
 
 React 19 is optional; the components need it, `glass()` doesn't. There is nothing to configure.
@@ -26,7 +26,7 @@ React 19 is optional; the components need it, `glass()` doesn't. There is nothin
 ## React
 
 ```tsx
-import { GlassButton, GlassSurface } from "@glass-hq/liquid-glass/react";
+import { GlassButton, GlassSurface } from "@BriitneySpears/liquid-glass/react";
 
 export function App() {
   return (
@@ -46,7 +46,7 @@ those that take `render` can be another element: `<GlassButton render={<a href="
 ## Any other framework, or none
 
 ```ts
-import { glass } from "@glass-hq/liquid-glass";
+import { glass } from "@BriitneySpears/liquid-glass";
 
 const card = glass(document.querySelector(".card")!, { radius: 32, interactive: true });
 card.update({ radius: 32, tint: "#0088ff" });
@@ -212,7 +212,7 @@ is one with `padding: 0` and `aspect-ratio: 1`.
 | `--lg-focus-ring`                                                | The outline around what the keyboard is on                                                |
 
 The library adds its CSS itself when the first glass mounts. If you render on a server, import
-`@glass-hq/liquid-glass/styles.css` as well, so controls have their size before that.
+`@BriitneySpears/liquid-glass/styles.css` as well, so controls have their size before that.
 
 ## Good to know
 

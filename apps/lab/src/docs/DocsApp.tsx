@@ -1,13 +1,31 @@
-import { GlassProvider } from "@glass-hq/liquid-glass/react";
+import {
+  GlassButton,
+  GlassMenu,
+  GlassMenuHeading,
+  GlassMenuItem,
+  GlassMenuPopup,
+  GlassMenuSeparator,
+  GlassMenuTrigger,
+  GlassProvider,
+  GlassSegmented,
+  GlassSegmentedItem,
+} from "@BriitneySpears/liquid-glass/react";
 import { useEffect, useMemo, useState } from "react";
-import { allDocPages, componentDocPages, docCategories, findDocPage } from "./data";
-import { LivePreviewStage } from "./previews";
-import type { CodeBlock, DocPage, DocPlatform, PlatformDoc, PromptExample } from "./types";
+import {
+  allDocPages,
+  componentDocPages,
+  docCategories,
+  documentationPages,
+  findDocPage,
+} from "./data";
+import { DocItemIcon } from "./icons";
+import { LivePreviewStage, OverviewPlatter, SliderShowcase } from "./previews";
+import { SymbolsCatalog } from "./SymbolsCatalog";
+import type { CodeBlock, DocPage, DocPlatform, PlatformDoc } from "./types";
 
 interface DocsAppProps {
   readonly docId: string;
   readonly onSelectDoc: (id: string) => void;
-  readonly onOpenLab: (componentKey?: string) => void;
   readonly appearance: "Light" | "Dark";
   readonly onAppearanceChange: (next: "Light" | "Dark") => void;
   readonly material: "Regular" | "Clear";
@@ -72,37 +90,6 @@ function CodeCard({
   );
 }
 
-function PromptCard({
-  item,
-  copyKey,
-  copiedKey,
-  onCopy,
-}: {
-  readonly item: PromptExample;
-  readonly copyKey: string;
-  readonly copiedKey: string | null;
-  readonly onCopy: (key: string, text: string) => void;
-}) {
-  const copied = copiedKey === copyKey;
-  return (
-    <div className="docs-prompt-box">
-      <div className="docs-prompt-head">
-        <span className="docs-prompt-label">{item.label}</span>
-        <button
-          type="button"
-          className="docs-copy-btn"
-          data-copied={copied}
-          onClick={() => onCopy(copyKey, item.prompt)}
-        >
-          {copied ? "Скопировано" : "Копировать"}
-        </button>
-      </div>
-      <p className="docs-prompt-text">{item.prompt}</p>
-      {item.note && <p className="docs-prompt-note">{item.note}</p>}
-    </div>
-  );
-}
-
 function PlatformReference({
   page,
   platform,
@@ -118,9 +105,8 @@ function PlatformReference({
 }) {
   if (!doc.available) {
     return (
-      <div className="docs-note">
-        {doc.unavailableNote ??
-          "Этот компонент пока доступен только на другой платформе."}
+      <div className="docs-note-card">
+        {doc.unavailableNote ?? "Этот компонент пока доступен только на другой платформе."}
       </div>
     );
   }
@@ -128,40 +114,46 @@ function PlatformReference({
   return (
     <>
       {doc.importLine && (
-        <CodeCard
-          block={{
-            title: platform === "web" ? "Импорт (Web / React)" : "Импорт (Android / Compose)",
-            language: platform === "web" ? "tsx" : "kotlin",
-            code: doc.importLine,
-          }}
-          copyKey={`${page.id}-${platform}-import`}
-          copiedKey={copiedKey}
-          onCopy={onCopy}
-        />
+        <section className="docs-section">
+          <h3 className="docs-section-label">
+            {platform === "web" ? "Импорт (Web / React)" : "Импорт (Android / Compose)"}
+          </h3>
+          <CodeCard
+            block={{
+              title: platform === "web" ? "TypeScript" : "Kotlin",
+              language: platform === "web" ? "tsx" : "kotlin",
+              code: doc.importLine,
+            }}
+            copyKey={`${page.id}-${platform}-import`}
+            copiedKey={copiedKey}
+            onCopy={onCopy}
+          />
+          {doc.summary && <p className="docs-footnote">{doc.summary}</p>}
+        </section>
       )}
-
-      {doc.summary && <p className="docs-p">{doc.summary}</p>}
 
       {doc.codeExamples.length > 0 && (
         <section className="docs-section">
-          <h2 className="docs-h2">
-            Как использовать ({platform === "web" ? "Web / React" : "Android / Compose"})
-          </h2>
-          {doc.codeExamples.map((block, index) => (
-            <CodeCard
-              key={block.title}
-              block={block}
-              copyKey={`${page.id}-${platform}-code-${index}`}
-              copiedKey={copiedKey}
-              onCopy={onCopy}
-            />
-          ))}
+          <h3 className="docs-section-label">
+            Примеры ({platform === "web" ? "Web / React" : "Android / Compose"})
+          </h3>
+          <div className="docs-code-stack">
+            {doc.codeExamples.map((block, index) => (
+              <CodeCard
+                key={block.title}
+                block={block}
+                copyKey={`${page.id}-${platform}-code-${index}`}
+                copiedKey={copiedKey}
+                onCopy={onCopy}
+              />
+            ))}
+          </div>
         </section>
       )}
 
       {doc.props.length > 0 && (
         <section className="docs-section">
-          <h2 className="docs-h2">Параметры</h2>
+          <h3 className="docs-section-label">Параметры</h3>
           <div className="docs-table-wrap">
             <table className="docs-table">
               <thead>
@@ -193,7 +185,7 @@ function PlatformReference({
 
       {doc.events.length > 0 && (
         <section className="docs-section">
-          <h2 className="docs-h2">События и колбэки</h2>
+          <h3 className="docs-section-label">События и колбэки</h3>
           <div className="docs-table-wrap">
             <table className="docs-table">
               <thead>
@@ -223,8 +215,8 @@ function PlatformReference({
 
       {doc.tips && doc.tips.length > 0 && (
         <section className="docs-section">
-          <h2 className="docs-h2">Полезные детали</h2>
-          <ul className="docs-list">
+          <h3 className="docs-section-label">Полезные детали</h3>
+          <ul className="docs-list-card">
             {doc.tips.map((tip) => (
               <li key={tip}>{tip}</li>
             ))}
@@ -238,7 +230,6 @@ function PlatformReference({
 export function DocsApp({
   docId,
   onSelectDoc,
-  onOpenLab,
   appearance,
   onAppearanceChange,
   material,
@@ -253,7 +244,8 @@ export function DocsApp({
   const page = findDocPage(docId);
   const pageIndex = allDocPages.findIndex((item) => item.id === page.id);
   const prevPage = pageIndex > 0 ? allDocPages[pageIndex - 1] : undefined;
-  const nextPage = pageIndex >= 0 && pageIndex < allDocPages.length - 1 ? allDocPages[pageIndex + 1] : undefined;
+  const nextPage =
+    pageIndex >= 0 && pageIndex < allDocPages.length - 1 ? allDocPages[pageIndex + 1] : undefined;
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -285,79 +277,12 @@ export function DocsApp({
 
   const activeCategoryTitle =
     docCategories.find((cat) => cat.id === page.category)?.title ?? "Документация";
-
   const activePlatformDoc = platform === "web" ? page.web : page.android;
+  const headerTitle = page.id === "overview" ? "Liquid Glass" : page.shortTitle;
 
   return (
     <GlassProvider material={material === "Clear" ? "clear" : "regular"}>
       <div className="docs-root">
-        {/* Clean 3-zone Top Bar Contract */}
-        <header className="docs-header">
-          <div className="docs-brand-group">
-            <button
-              type="button"
-              className="docs-menu-toggle"
-              aria-label="Открыть меню документации"
-              aria-expanded={drawerOpen}
-              onClick={() => setDrawerOpen((prev) => !prev)}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M4 7h16M4 12h16M4 17h16" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className="docs-brand"
-              onClick={() => onSelectDoc("overview")}
-            >
-              Liquid Glass
-            </button>
-          </div>
-
-          <nav className="docs-nav" aria-label="Основная навигация">
-            <button
-              type="button"
-              className="docs-nav-link"
-              data-active={page.kind === "component" || page.id === "overview"}
-              onClick={() => onSelectDoc("overview")}
-            >
-              Документация
-            </button>
-            <button
-              type="button"
-              className="docs-nav-link"
-              data-active={page.id === "quickstart-web"}
-              onClick={() => onSelectDoc("quickstart-web")}
-            >
-              Web
-            </button>
-            <button
-              type="button"
-              className="docs-nav-link"
-              data-active={page.id === "quickstart-android"}
-              onClick={() => onSelectDoc("quickstart-android")}
-            >
-              Android
-            </button>
-            <button
-              type="button"
-              className="docs-nav-link"
-              data-active={page.id === "color-picker" || page.id === "date-picker" || page.id === "time-picker"}
-              onClick={() => onSelectDoc("color-picker")}
-            >
-              Ивенты
-            </button>
-          </nav>
-
-          <button
-            type="button"
-            className="docs-header-cta"
-            onClick={() => onOpenLab(page.labKey)}
-          >
-            Лаборатория
-          </button>
-        </header>
-
         <div className="docs-shell">
           <div
             className="docs-sidebar-backdrop"
@@ -366,7 +291,83 @@ export function DocsApp({
             onClick={() => setDrawerOpen(false)}
           />
 
-          <aside className="docs-sidebar" data-open={drawerOpen} aria-label="Разделы документации">
+          {/* Left Navigation Sidebar */}
+          <aside className="docs-sidebar" data-open={drawerOpen} aria-label="Разделы">
+            <div className="docs-sidebar-header">
+              <button
+                type="button"
+                className="docs-sidebar-brand"
+                onClick={() => onSelectDoc("overview")}
+              >
+                Liquid Glass
+              </button>
+
+              <div className="docs-more-wrap">
+                <GlassMenu>
+                  <GlassMenuTrigger
+                    className="docs-more-btn"
+                    aria-label="Параметры отображения"
+                    appearance={appearance === "Dark" ? "dark" : "light"}
+                  >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <circle cx="5" cy="12" r="2.1" />
+                      <circle cx="12" cy="12" r="2.1" />
+                      <circle cx="19" cy="12" r="2.1" />
+                    </svg>
+                  </GlassMenuTrigger>
+                  <GlassMenuPopup align="end" appearance={appearance === "Dark" ? "dark" : "light"}>
+                    <GlassMenuHeading>Тема</GlassMenuHeading>
+                    <GlassMenuItem
+                      checked={appearance === "Dark"}
+                      closeOnSelect={false}
+                      onSelect={() => onAppearanceChange("Dark")}
+                    >
+                      Тёмная
+                    </GlassMenuItem>
+                    <GlassMenuItem
+                      checked={appearance === "Light"}
+                      closeOnSelect={false}
+                      onSelect={() => onAppearanceChange("Light")}
+                    >
+                      Светлая
+                    </GlassMenuItem>
+                    <GlassMenuSeparator />
+                    <GlassMenuHeading>Материал стекла</GlassMenuHeading>
+                    <GlassMenuItem
+                      checked={material === "Regular"}
+                      closeOnSelect={false}
+                      onSelect={() => onMaterialChange("Regular")}
+                    >
+                      Regular
+                    </GlassMenuItem>
+                    <GlassMenuItem
+                      checked={material === "Clear"}
+                      closeOnSelect={false}
+                      onSelect={() => onMaterialChange("Clear")}
+                    >
+                      Clear
+                    </GlassMenuItem>
+                    <GlassMenuSeparator />
+                    <GlassMenuHeading>Документация</GlassMenuHeading>
+                    <GlassMenuItem
+                      checked={platform === "web"}
+                      closeOnSelect={false}
+                      onSelect={() => setPlatform("web")}
+                    >
+                      Web (React)
+                    </GlassMenuItem>
+                    <GlassMenuItem
+                      checked={platform === "android"}
+                      closeOnSelect={false}
+                      onSelect={() => setPlatform("android")}
+                    >
+                      Android (Compose)
+                    </GlassMenuItem>
+                  </GlassMenuPopup>
+                </GlassMenu>
+              </div>
+            </div>
+
             <div className="docs-search-wrap">
               <svg
                 className="docs-search-icon"
@@ -384,117 +385,72 @@ export function DocsApp({
               <input
                 type="search"
                 className="docs-search-input"
-                placeholder="Поиск компонента..."
+                placeholder="Поиск"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                aria-label="Поиск по документации"
+                aria-label="Поиск"
               />
             </div>
 
-            {filteredByCategory.length === 0 ? (
-              <div className="docs-side-empty">Ничего не найдено</div>
-            ) : (
-              filteredByCategory.map(({ category, items }) => (
-                <div key={category.id} className="docs-group">
-                  <h3 className="docs-group-title">{category.title}</h3>
-                  {items.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="docs-side-item"
-                      data-active={item.id === page.id}
-                      onClick={() => onSelectDoc(item.id)}
-                    >
-                      <span className="docs-side-item-label">{item.shortTitle}</span>
-                      {item.platforms.length === 1 && (
-                        <span className="docs-side-item-hint">
-                          {item.platforms[0] === "web" ? "Web" : "Android"}
+            <nav className="docs-sidebar-scroll" aria-label="Компоненты и документация">
+              {filteredByCategory.length === 0 ? (
+                <div className="docs-side-empty">Ничего не найдено</div>
+              ) : (
+                filteredByCategory.map(({ category, items }) => (
+                  <div key={category.id} className="docs-group">
+                    <h3 className="docs-group-title">{category.title}</h3>
+                    {items.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="docs-side-item"
+                        data-active={item.id === page.id}
+                        onClick={() => onSelectDoc(item.id)}
+                      >
+                        <span className="docs-side-item-icon">
+                          <DocItemIcon id={item.id} />
                         </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              ))
-            )}
+                        <span className="docs-side-item-label">{item.shortTitle}</span>
+                        {category.id !== "docs" && item.platforms.length === 1 && (
+                          <span className="docs-side-item-hint">
+                            {item.platforms[0] === "web" ? "Web" : "Android"}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                ))
+              )}
+            </nav>
           </aside>
 
+          {/* Right Main Canvas */}
           <main className="docs-main">
-            <article className="docs-article">
-              {/* Workspace Bar: Breadcrumb + Platform / Material / Theme controls */}
-              <div className="docs-workspace-bar">
-                <div className="docs-breadcrumb">
-                  <span>{activeCategoryTitle}</span>
-                  <span aria-hidden="true">/</span>
-                  <span>{page.shortTitle}</span>
-                </div>
-
-                <div className="docs-controls-row">
-                  {page.kind === "component" && (
-                    <div className="docs-segmented" role="group" aria-label="Платформа">
-                      <button
-                        type="button"
-                        className="docs-seg-btn"
-                        data-active={platform === "web"}
-                        onClick={() => setPlatform("web")}
-                      >
-                        Web (React)
-                      </button>
-                      <button
-                        type="button"
-                        className="docs-seg-btn"
-                        data-active={platform === "android"}
-                        onClick={() => setPlatform("android")}
-                      >
-                        Android
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="docs-segmented" role="group" aria-label="Материал стекла">
-                    <button
-                      type="button"
-                      className="docs-seg-btn"
-                      data-active={material === "Regular"}
-                      onClick={() => onMaterialChange("Regular")}
-                    >
-                      Regular
-                    </button>
-                    <button
-                      type="button"
-                      className="docs-seg-btn"
-                      data-active={material === "Clear"}
-                      onClick={() => onMaterialChange("Clear")}
-                    >
-                      Clear
-                    </button>
-                  </div>
-
-                  <div className="docs-segmented" role="group" aria-label="Тема">
-                    <button
-                      type="button"
-                      className="docs-seg-btn"
-                      data-active={appearance === "Light"}
-                      onClick={() => onAppearanceChange("Light")}
-                    >
-                      Светлая
-                    </button>
-                    <button
-                      type="button"
-                      className="docs-seg-btn"
-                      data-active={appearance === "Dark"}
-                      onClick={() => onAppearanceChange("Dark")}
-                    >
-                      Тёмная
-                    </button>
-                  </div>
-                </div>
+            <header className="docs-topbar">
+              <div className="docs-topbar-left">
+                <GlassButton
+                  className="docs-menu-toggle"
+                  aria-label="Открыть меню"
+                  aria-expanded={drawerOpen}
+                  appearance={appearance === "Dark" ? "dark" : "light"}
+                  onClick={() => setDrawerOpen((prev) => !prev)}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M4 7h16M4 12h16M4 17h16" />
+                  </svg>
+                </GlassButton>
               </div>
 
-              {/* Hero Title */}
-              <header className="docs-hero">
-                <h1 className="docs-title">{page.title}</h1>
-                <p className="docs-subtitle">{page.subtitle}</p>
-                <div className="docs-meta">
+              <h1 className="docs-topbar-title">{headerTitle}</h1>
+
+              <div className="docs-topbar-right" />
+            </header>
+
+            <article className="docs-article">
+              {/* Quiet subtitle & metadata */}
+              <div className="docs-intro">
+                <p className="docs-intro-subtitle">{page.subtitle}</p>
+                <div className="docs-intro-meta">
                   <span>{activeCategoryTitle}</span>
                   <span aria-hidden="true">·</span>
                   <span>
@@ -504,63 +460,58 @@ export function DocsApp({
                         ? "Только Web"
                         : "Только Android"}
                   </span>
-                  {page.labKey && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <button
-                        type="button"
-                        className="docs-meta-link"
-                        onClick={() => onOpenLab(page.labKey)}
-                      >
-                        Открыть на полном экране в Lab
-                      </button>
-                    </>
-                  )}
                 </div>
-              </header>
+              </div>
 
-              {/* Live Preview Stage */}
-              {(page.labKey || page.previewId) && (
-                <LivePreviewStage
-                  key={`${page.id}-${material}`}
-                  previewId={page.previewId}
-                  labKey={page.labKey}
+              {/* Interactive Showcases using REAL GlassSurface */}
+              {page.id === "slider" ? (
+                <SliderShowcase
+                  key={`slider-${material}-${appearance}`}
                   tint={tint}
-                  onOpenInLab={(key) => onOpenLab(key)}
                 />
+              ) : page.id === "overview" ? (
+                <OverviewPlatter
+                  key={`overview-${material}-${appearance}`}
+                  tint={tint}
+                />
+              ) : page.id === "sf-symbols" ? (
+                <SymbolsCatalog
+                  key={`symbols-${material}-${appearance}`}
+                  appearance={appearance}
+                  copiedKey={copiedKey}
+                  onCopy={copy}
+                />
+              ) : (
+                (page.labKey || page.previewId) && (
+                  <LivePreviewStage
+                    key={`${page.id}-${material}-${appearance}`}
+                    previewId={page.previewId}
+                    labKey={page.labKey}
+                    tint={tint}
+                  />
+                )
               )}
 
-              {/* Ready-to-copy prompts ("Как просить этот ивент") */}
-              {page.howToRequest.length > 0 && (
-                <section className="docs-section">
-                  <div className="docs-section-head">
-                    <h2 className="docs-h2">Как просить этот ивент</h2>
-                  </div>
-                  <div className="docs-prompts-grid">
-                    {page.howToRequest.map((item, index) => (
-                      <PromptCard
-                        key={item.label}
-                        item={item}
-                        copyKey={`${page.id}-prompt-${index}`}
-                        copiedKey={copiedKey}
-                        onCopy={copy}
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Guide Prose Sections */}
+              {/* Guide Sections */}
               {page.guideSections?.map((section) => (
                 <section key={section.heading} className="docs-section">
-                  <h2 className="docs-h2">{section.heading}</h2>
-                  {section.paragraphs.map((paragraph) => (
-                    <p key={paragraph} className="docs-p">
-                      {paragraph}
-                    </p>
-                  ))}
+                  <h2 className="docs-section-label">{section.heading}</h2>
+
+                  {section.paragraphs.length > 0 && (
+                    <div className="docs-grouped-card">
+                      {section.paragraphs.map((paragraph) => (
+                        <div key={paragraph} className="docs-grouped-row is-block">
+                          <p className="docs-p">{paragraph}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   {section.table && (
-                    <div className="docs-table-wrap">
+                    <div
+                      className="docs-table-wrap"
+                      style={section.paragraphs.length > 0 ? { marginTop: 14 } : undefined}
+                    >
                       <table className="docs-table">
                         <thead>
                           <tr>
@@ -583,17 +534,39 @@ export function DocsApp({
                       </table>
                     </div>
                   )}
-                  {section.codeBlocks?.map((block, index) => (
-                    <CodeCard
-                      key={block.title}
-                      block={block}
-                      copyKey={`${page.id}-${section.heading}-${index}`}
-                      copiedKey={copiedKey}
-                      onCopy={copy}
-                    />
-                  ))}
-                  {section.bullets && (
-                    <ul className="docs-list">
+
+                  {section.codeBlocks && section.codeBlocks.length > 0 && (
+                    <div
+                      className="docs-code-stack"
+                      style={
+                        section.paragraphs.length > 0 || section.table
+                          ? { marginTop: 14 }
+                          : undefined
+                      }
+                    >
+                      {section.codeBlocks.map((block, index) => (
+                        <CodeCard
+                          key={block.title}
+                          block={block}
+                          copyKey={`${page.id}-${section.heading}-${index}`}
+                          copiedKey={copiedKey}
+                          onCopy={copy}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  {section.bullets && section.bullets.length > 0 && (
+                    <ul
+                      className="docs-list-card"
+                      style={
+                        section.paragraphs.length > 0 ||
+                        section.table ||
+                        (section.codeBlocks && section.codeBlocks.length > 0)
+                          ? { marginTop: 14 }
+                          : undefined
+                      }
+                    >
                       {section.bullets.map((bullet) => (
                         <li key={bullet}>{bullet}</li>
                       ))}
@@ -602,30 +575,25 @@ export function DocsApp({
                 </section>
               ))}
 
-              {/* Component Platform Reference (Web / Android) */}
-              {page.kind === "component" && activePlatformDoc && (
-                <PlatformReference
-                  page={page}
-                  platform={platform}
-                  doc={activePlatformDoc}
-                  copiedKey={copiedKey}
-                  onCopy={copy}
-                />
-              )}
-
-              {/* Quick Catalog on Overview Page */}
+              {/* Overview Component Directory */}
               {page.id === "overview" && (
                 <section className="docs-section">
-                  <h2 className="docs-h2">Все компоненты и ивенты</h2>
-                  <div className="docs-catalog-grid">
+                  <h2 className="docs-section-label">Все компоненты</h2>
+                  <div className="docs-catalog-list">
                     {componentDocPages.map((item) => (
                       <button
                         key={item.id}
                         type="button"
-                        className="docs-catalog-card"
+                        className="docs-catalog-row"
                         onClick={() => onSelectDoc(item.id)}
                       >
-                        <span className="docs-catalog-title">{item.shortTitle}</span>
+                        <span className="docs-catalog-icon">
+                          <DocItemIcon id={item.id} />
+                        </span>
+                        <span className="docs-catalog-body">
+                          <span className="docs-catalog-title">{item.shortTitle}</span>
+                          <span className="docs-catalog-desc">{item.subtitle}</span>
+                        </span>
                         <span className="docs-catalog-meta">
                           {item.platforms.length === 2
                             ? "Web · Android"
@@ -633,11 +601,92 @@ export function DocsApp({
                               ? "Web"
                               : "Android"}
                         </span>
-                        <span className="docs-catalog-desc">{item.subtitle}</span>
+                        <svg
+                          className="docs-catalog-chevron"
+                          width="17"
+                          height="17"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m9 6 6 6-6 6" />
+                        </svg>
                       </button>
                     ))}
                   </div>
                 </section>
+              )}
+
+              {/* Bottom Documentation Section — separate for Web and Android */}
+              {page.kind === "component" ? (
+                <section className="docs-bottom-docs" aria-label="Документация">
+                  <div className="docs-platform-bar">
+                    <h2 className="docs-section-label" style={{ padding: 0 }}>
+                      Документация
+                    </h2>
+                    <GlassSegmented
+                      className="docs-platform-seg"
+                      value={platform}
+                      onValueChange={(next) => setPlatform(next as DocPlatform)}
+                      aria-label="Документация для платформы"
+                    >
+                      <GlassSegmentedItem value="web">Web (React)</GlassSegmentedItem>
+                      <GlassSegmentedItem value="android">Android</GlassSegmentedItem>
+                    </GlassSegmented>
+                  </div>
+
+                  {activePlatformDoc && (
+                    <PlatformReference
+                      page={page}
+                      platform={platform}
+                      doc={activePlatformDoc}
+                      copiedKey={copiedKey}
+                      onCopy={copy}
+                    />
+                  )}
+                </section>
+              ) : (
+                page.category !== "docs" && (
+                  <section className="docs-section" aria-label="Документация">
+                    <h2 className="docs-section-label">Документация</h2>
+                    <div className="docs-bottom-docs-grid">
+                      {documentationPages.map((docPage) => (
+                        <button
+                          key={docPage.id}
+                          type="button"
+                          className="docs-bottom-doc-card"
+                          onClick={() => onSelectDoc(docPage.id)}
+                        >
+                          <span className="docs-bottom-doc-icon">
+                            <DocItemIcon id={docPage.id} />
+                          </span>
+                          <span className="docs-bottom-doc-body">
+                            <span className="docs-bottom-doc-title">{docPage.shortTitle}</span>
+                            <span className="docs-bottom-doc-desc">{docPage.subtitle}</span>
+                          </span>
+                          <svg
+                            className="docs-catalog-chevron"
+                            width="17"
+                            height="17"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="m9 6 6 6-6 6" />
+                          </svg>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )
               )}
 
               {/* Prev / Next pager */}

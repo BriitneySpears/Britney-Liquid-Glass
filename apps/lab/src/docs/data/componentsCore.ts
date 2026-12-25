@@ -13,28 +13,16 @@ export const coreComponentPages: readonly DocPage[] = [
     platforms: ["web", "android"],
     labKey: "Surface",
     previewId: "surface",
-    howToRequest: [
-      {
-        label: "Создать карточку из стекла",
-        prompt:
-          "Сделай карточку на GlassSurface с радиусом 32 и интерактивным нажатием (interactive). Добавь внутренние отступы и размести внутри заголовок и кнопку.",
-      },
-      {
-        label: "Стекло с прозрачным материалом",
-        prompt:
-          "Сделай плавающую панель поверх фото на GlassSurface с material=\"clear\", радиусом \"capsule\" и лёгким цветным оттенком tint.",
-      },
-    ],
     web: {
       available: true,
-      importLine: 'import { GlassSurface } from "@glass-hq/liquid-glass/react";',
+      importLine: 'import { GlassSurface } from "@BriitneySpears/liquid-glass/react";',
       summary:
         "Поддерживает полиморфизм через проп render (например, ссылка <a> вместо <div>) и скругление как число, \"capsule\" или массив 4 углов.",
       codeExamples: [
         {
           title: "Базовая и интерактивная поверхность",
           language: "tsx",
-          code: `import { GlassSurface } from "@glass-hq/liquid-glass/react";
+          code: `import { GlassSurface } from "@BriitneySpears/liquid-glass/react";
 
 <GlassSurface
   radius={32}
@@ -115,26 +103,14 @@ GlassSurface(
     platforms: ["web", "android"],
     labKey: "Button",
     previewId: "button",
-    howToRequest: [
-      {
-        label: "Добавить основную и круглую кнопку",
-        prompt:
-          "Добавь пару кнопок на GlassButton: основную «Продолжить» с акцентным tint=\"#0088ff\" и круглую кнопку с иконкой «+».",
-      },
-      {
-        label: "Кнопка в состоянии disabled",
-        prompt:
-          "Добавь неактивную кнопку GlassButton с disabled и понятным текстом, чтобы показать недоступное действие.",
-      },
-    ],
     web: {
       available: true,
-      importLine: 'import { GlassButton } from "@glass-hq/liquid-glass/react";',
+      importLine: 'import { GlassButton } from "@BriitneySpears/liquid-glass/react";',
       codeExamples: [
         {
           title: "Текстовая, круглая и неактивная кнопки",
           language: "tsx",
-          code: `import { GlassButton } from "@glass-hq/liquid-glass/react";
+          code: `import { GlassButton } from "@BriitneySpears/liquid-glass/react";
 
 <div style={{ display: "flex", gap: 12 }}>
   <GlassButton tint="#0088ff" onClick={onContinue}>
@@ -204,21 +180,9 @@ GlassSurface(
     platforms: ["web", "android"],
     labKey: "Group",
     previewId: "group",
-    howToRequest: [
-      {
-        label: "Слить ряд кнопок вместе",
-        prompt:
-          "Оберни три круглые кнопки действий (Лайк, Звезда, Поделиться) в GlassGroup со spacing=14, чтобы они плавно соединялись стеклом при нажатии.",
-      },
-      {
-        label: "Объединить таб-бар и кнопку поиска",
-        prompt:
-          "Положи GlassTabBar и круглую кнопку поиска внутрь одного GlassGroup со spacing=6 — как на iOS, где таб-бар и поиск рисуются одним стеклом.",
-      },
-    ],
     web: {
       available: true,
-      importLine: 'import { GlassButton, GlassGroup } from "@glass-hq/liquid-glass/react";',
+      importLine: 'import { GlassButton, GlassGroup } from "@BriitneySpears/liquid-glass/react";',
       codeExamples: [
         {
           title: "Группа кнопок с эффектом слияния",
@@ -282,16 +246,9 @@ GlassSurface(
     platforms: ["web"],
     labKey: "Edge blur",
     previewId: "edge-blur",
-    howToRequest: [
-      {
-        label: "Мягкие края под фиксированной шапкой",
-        prompt:
-          "Добавь GlassProgressiveBlur с page и top={120}, чтобы прокручиваемый текст мягко размывался к верхнему краю под навигацией.",
-      },
-    ],
     web: {
       available: true,
-      importLine: 'import { GlassProgressiveBlur } from "@glass-hq/liquid-glass/react";',
+      importLine: 'import { GlassProgressiveBlur } from "@BriitneySpears/liquid-glass/react";',
       codeExamples: [
         {
           title: "Размытие сверху и снизу контейнера",
@@ -334,17 +291,10 @@ GlassSurface(
     platforms: ["web", "android"],
     labKey: "Toolbar",
     previewId: "toolbar",
-    howToRequest: [
-      {
-        label: "Создать панель инструментов с меню",
-        prompt:
-          "Сделай GlassToolbar с тремя иконками действий, разделителем GlassToolbarSeparator, разрывом GlassToolbarSpacer и кнопкой меню «Ещё», которая открывает GlassMenu.",
-      },
-    ],
     web: {
       available: true,
       importLine:
-        'import { GlassToolbar, GlassToolbarButton, GlassToolbarSeparator, GlassToolbarSpacer } from "@glass-hq/liquid-glass/react";',
+        'import { GlassToolbar, GlassToolbarButton, GlassToolbarSeparator, GlassToolbarSpacer } from "@BriitneySpears/liquid-glass/react";',
       codeExamples: [
         {
           title: "Панель инструментов из двух разделённых капсул",
@@ -404,16 +354,9 @@ GlassSurface(
     platforms: ["web", "android"],
     labKey: "Tab bar",
     previewId: "tabbar",
-    howToRequest: [
-      {
-        label: "Нижний таб-бар с перетаскиваемой линзой",
-        prompt:
-          "Добавь нижний GlassTabBar на 3 вкладки (Главная, Избранное, Поиск) с контролируемым состоянием value / onValueChange и иконками. При желании объедини с круглой кнопкой поиска внутри GlassGroup.",
-      },
-    ],
     web: {
       available: true,
-      importLine: 'import { GlassTab, GlassTabBar } from "@glass-hq/liquid-glass/react";',
+      importLine: 'import { GlassTab, GlassTabBar } from "@BriitneySpears/liquid-glass/react";',
       codeExamples: [
         {
           title: "Контролируемый таб-бар",
@@ -480,17 +423,10 @@ GlassTabBar(
     platforms: ["web", "android"],
     labKey: "Segments",
     previewId: "segmented",
-    howToRequest: [
-      {
-        label: "Переключатель периода (День / Неделя / Месяц)",
-        prompt:
-          "Добавь GlassSegmented с вариантами День, Неделя, Месяц, Год. Если он стоит прямо поверх фото — включи стеклянный трек (glass / glassTrack).",
-      },
-    ],
     web: {
       available: true,
       importLine:
-        'import { GlassSegmented, GlassSegmentedItem } from "@glass-hq/liquid-glass/react";',
+        'import { GlassSegmented, GlassSegmentedItem } from "@BriitneySpears/liquid-glass/react";',
       codeExamples: [
         {
           title: "Обычный и стеклянный сегментный контрол",
@@ -557,16 +493,9 @@ GlassSegmented(
     platforms: ["web", "android"],
     labKey: "Switch",
     previewId: "switch",
-    howToRequest: [
-      {
-        label: "Добавить переключатель «Весь день»",
-        prompt:
-          "Поставь GlassSwitch справа от подписи «Весь день» с цветом tint=\"#34c759\". При включении плавно скрывай строку выбора времени.",
-      },
-    ],
     web: {
       available: true,
-      importLine: 'import { GlassSwitch } from "@glass-hq/liquid-glass/react";',
+      importLine: 'import { GlassSwitch } from "@BriitneySpears/liquid-glass/react";',
       codeExamples: [
         {
           title: "Контролируемый переключатель",
@@ -628,21 +557,9 @@ GlassSwitch(
     platforms: ["web", "android"],
     labKey: "Slider",
     previewId: "slider",
-    howToRequest: [
-      {
-        label: "Ползунок с шагом и делениями",
-        prompt:
-          "Добавь GlassSlider от 0 до 60 с шагом step=15 и видимыми делениями ticks для выбора времени напоминания.",
-      },
-      {
-        label: "Плавный ползунок громкости или оттенка",
-        prompt:
-          "Сделай плавный GlassSlider от 0 до 100 с live-обновлением onValueChange и сохранением результата на onValueCommitted.",
-      },
-    ],
     web: {
       available: true,
-      importLine: 'import { GlassSlider } from "@glass-hq/liquid-glass/react";',
+      importLine: 'import { GlassSlider } from "@BriitneySpears/liquid-glass/react";',
       codeExamples: [
         {
           title: "Плавный и ступенчатый слайдеры",
@@ -718,16 +635,9 @@ GlassSlider(
     platforms: ["web"],
     labKey: "Pad",
     previewId: "pad",
-    howToRequest: [
-      {
-        label: "2D-площадка для выбора оттенка или координат",
-        prompt:
-          "Используй GlassPad поверх CSS-градиента насыщенности/яркости. Передавай value={{ x, y }} и обновляй цвет через onValueChange.",
-      },
-    ],
     web: {
       available: true,
-      importLine: 'import { GlassPad } from "@glass-hq/liquid-glass/react";',
+      importLine: 'import { GlassPad } from "@BriitneySpears/liquid-glass/react";',
       codeExamples: [
         {
           title: "Палитра насыщенности и яркости",

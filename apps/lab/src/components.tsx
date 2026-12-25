@@ -30,11 +30,13 @@ import {
   GlassToolbarButton,
   GlassToolbarSeparator,
   GlassToolbarSpacer,
-} from "@glass-hq/liquid-glass/react";
+} from "@BriitneySpears/liquid-glass/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { ActivityIndicatorDemo, AlertDemo } from "./feedbackDemos";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
+import { PickerViewDemo } from "./pickerViewDemo";
 
 type Component = (look: { tint?: string | undefined }) => ReactNode;
 
@@ -237,7 +239,7 @@ const Overlays: Component = ({ tint }) => {
 
 const ColorPicker: Component = ({ tint }) => {
   const [color, setColor] = useState("#0088ff");
-  return <GlassColorPicker value={color} onValueChange={setColor} tint={tint} />;
+  return <GlassColorPicker value={color} onValueChange={setColor} tint={tint ?? color} />;
 };
 
 const DatePicker: Component = ({ tint }) => {
@@ -248,16 +250,36 @@ const DatePicker: Component = ({ tint }) => {
 const TimePicker: Component = ({ tint }) => {
   const [hour, setHour] = useState(14);
   const [minute, setMinute] = useState(30);
+  const [format, setFormat] = useState<"24h" | "12h">("24h");
+  const formatted =
+    format === "24h"
+      ? `${pad2(hour)}:${pad2(minute)}`
+      : `${hour % 12 === 0 ? 12 : hour % 12}:${pad2(minute)} ${hour >= 12 ? "PM" : "AM"}`;
+
   return (
-    <GlassTimePicker
-      hour={hour}
-      minute={minute}
-      onTimeChange={(nextH, nextM) => {
-        setHour(nextH);
-        setMinute(nextM);
-      }}
-      tint={tint}
-    />
+    <GlassSurface radius={30} tint={tint} className="lab-time-card">
+      <div className="lab-time-head">
+        <span className="lab-time-value">{formatted}</span>
+        <GlassSegmented
+          value={format}
+          onValueChange={(next) => setFormat(next as "24h" | "12h")}
+          aria-label="Time format"
+        >
+          <GlassSegmentedItem value="24h">24h</GlassSegmentedItem>
+          <GlassSegmentedItem value="12h">12h</GlassSegmentedItem>
+        </GlassSegmented>
+      </div>
+      <GlassTimePicker
+        surface={false}
+        hour={hour}
+        minute={minute}
+        format={format}
+        onTimeChange={(nextH, nextM) => {
+          setHour(nextH);
+          setMinute(nextM);
+        }}
+      />
+    </GlassSurface>
   );
 };
 
@@ -603,6 +625,12 @@ const FormSheet: Component = ({ tint }) => {
   );
 };
 
+const PickerView: Component = ({ tint }) => <PickerViewDemo tint={tint} />;
+
+const AlertComp: Component = ({ tint }) => <AlertDemo tint={tint} />;
+
+const ActivityIndicatorComp: Component = ({ tint }) => <ActivityIndicatorDemo tint={tint} />;
+
 const EdgeBlur: Component = () => <GlassProgressiveBlur className="edges" top={160} bottom={160} />;
 
 const each: Record<string, Component> = {
@@ -618,9 +646,12 @@ const each: Record<string, Component> = {
   "Context menu": ContextMenu,
   Surface: Surfaces,
   Overlay: Overlays,
+  Alert: AlertComp,
+  "Activity indicator": ActivityIndicatorComp,
   "Color picker": ColorPicker,
   "Date picker": DatePicker,
   "Time picker": TimePicker,
+  "Picker view": PickerView,
   "Form sheet": FormSheet,
 };
 

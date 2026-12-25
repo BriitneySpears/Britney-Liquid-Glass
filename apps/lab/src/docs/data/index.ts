@@ -1,14 +1,16 @@
 import { coreComponentPages } from "./componentsCore";
 import { eventAndOverlayPages } from "./componentsEvents";
-import { docCategories, guidePages } from "./guides";
+import { docCategories, documentationPages, guidePages } from "./guides";
 import type { DocPage } from "../types";
 
-export { docCategories };
+export { docCategories, documentationPages };
 
 export const allDocPages: readonly DocPage[] = [
-  ...guidePages,
+  ...guidePages.filter((page) => page.category === "start"),
   ...coreComponentPages,
   ...eventAndOverlayPages,
+  ...guidePages.filter((page) => page.category !== "start"),
+  ...documentationPages,
 ];
 
 export const componentDocPages: readonly DocPage[] = [

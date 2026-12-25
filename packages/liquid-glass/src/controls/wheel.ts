@@ -7,17 +7,19 @@ import type { Engine } from "../scene/engine";
 import { onDrag, pullOf } from "../motion/drag";
 import { band, clamp, Spring } from "../motion/spring";
 
-const rowHeight = 36;
-const radius = 82;
-const stepAngle = 0.42;
-const visibleSlots = 9;
-const halfSlots = (visibleSlots - 1) / 2;
+const rowHeight = 40;
+const radius = 106;
+const stepAngle = 0.345;
+export const wheelVisibleSlots = 11;
+const halfSlots = (wheelVisibleSlots - 1) / 2;
 
 export interface WheelOptions {
   readonly count: number;
   readonly value: number;
   readonly loop: boolean;
   onChange(index: number): void;
+  /** Called only when a slot's mapped real item index changes (for custom React row content). */
+  onSlotItemsChange?(indices: readonly number[]): void;
 }
 
 function wrap(index: number, count: number): number {
@@ -33,6 +35,7 @@ export class WheelMotion {
   readonly #abort = new AbortController();
   options: WheelOptions;
   #labels: readonly string[];
+  #customContent: boolean;
   #held = false;
   #velocity = 0;
   #lastY = 0;
@@ -40,7 +43,13 @@ export class WheelMotion {
   #startPos = 0;
   #startY = 0;
   #lastEmitted: number;
+  #lastCenter: number | null = null;
+  #lastCount = -1;
+  #lastLoop: boolean | null = null;
   #pull = 1;
+
+  #wheelAccum = 0;
+  #wheelSnapTimer: number | undefined;
 
   constructor(
     engine: Engine,
@@ -48,17 +57,21 @@ export class WheelMotion {
     slots: readonly HTMLElement[],
     labels: readonly string[],
     options: WheelOptions,
+    customContent = false,
   ) {
     this.#engine = engine;
     this.#host = host;
     this.#slots = slots;
     this.#labels = labels;
     this.options = options;
+    this.#customContent = customContent;
     this.#lastEmitted = options.value;
     this.#position = new Spring(options.value, [0.34, 0.92]);
 
     this.#stopDrag = onDrag(host, {
       down: ({ y }, event) => {
+        window.clearTimeout(this.#wheelSnapTimer);
+        this.#wheelAccum = 0;
         this.#held = true;
         this.#pull = pullOf(event);
         this.#startPos = this.#position.value;
@@ -72,7 +85,7 @@ export class WheelMotion {
         const now = performance.now();
         const dt = Math.max(now - this.#lastTime, 4) / 1000;
         const instantV = (y - this.#lastY) / dt;
-        this.#velocity = this.#velocity * 0.45 + instantV * 0.55;
+        this.#velocity = this.#velocity * 0.42 + instantV * 0.58;
         this.#lastY = y;
         this.#lastTime = now;
 
@@ -92,12 +105,13 @@ export class WheelMotion {
         this.#host.removeAttribute("data-lg-wheel-held");
         const moved = Math.abs(this.#lastY - this.#startY) > 4;
         if (!moved && !cancelled) {
-          // Click/tap on a row: handled by slot click or snap nearest.
           this.#snapTo(this.#position.value);
           return;
         }
-        const coast = cancelled ? 0 : (-this.#velocity * 0.14) / rowHeight;
-        this.#snapTo(this.#position.value + coast);
+        const stale = performance.now() - this.#lastTime > 75;
+        const flickV = cancelled || stale ? 0 : clamp(this.#velocity, -3200, 3200);
+        const coast = (-flickV * 0.21) / rowHeight;
+        this.#snapTo(this.#position.value + coast, Math.abs(coast) > 1.5 ? [0.4, 0.95] : [0.34, 0.92]);
       },
     });
 
@@ -105,18 +119,79 @@ export class WheelMotion {
       "wheel",
       (event) => {
         event.preventDefault();
-        const step = Math.sign(event.deltaY);
-        if (step === 0) return;
-        this.#snapTo(Math.round(this.#position.target) + step);
+        if (this.#held) return;
+        const { count, loop } = this.options;
+        if (count <= 0) return;
+
+        // Discrete mouse-wheel notch (deltaMode === 1 or single large tick) steps 1 clean row.
+        const isNotch = event.deltaMode === 1 || (Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 48);
+        if (isNotch) {
+          this.#wheelAccum = 0;
+          window.clearTimeout(this.#wheelSnapTimer);
+          const step = Math.sign(event.deltaY);
+          if (step !== 0) this.#snapTo(Math.round(this.#position.target) + step);
+          return;
+        }
+
+        // Trackpad smooth accumulation.
+        this.#wheelAccum += event.deltaY;
+        const deltaRows = this.#wheelAccum / rowHeight;
+        if (Math.abs(deltaRows) < 0.02) return;
+        this.#wheelAccum -= deltaRows * rowHeight;
+
+        const nextRaw = this.#position.value + deltaRows;
+        const limited = loop ? nextRaw : clamp(nextRaw, -0.35, count - 0.65);
+        this.#position.jump(limited);
+        this.#emitNearest();
+        this.#run();
+
+        window.clearTimeout(this.#wheelSnapTimer);
+        this.#wheelSnapTimer = window.setTimeout(() => {
+          if (!this.#held) this.#snapTo(this.#position.value);
+        }, 95);
       },
       { passive: false, signal: this.#abort.signal },
+    );
+
+    host.addEventListener(
+      "keydown",
+      (event) => {
+        const { count, loop } = this.options;
+        if (count <= 0) return;
+        let delta = 0;
+        if (event.key === "ArrowUp") delta = -1;
+        else if (event.key === "ArrowDown") delta = 1;
+        else if (event.key === "PageUp") delta = -5;
+        else if (event.key === "PageDown") delta = 5;
+        else if (event.key === "Home" && !loop) {
+          event.preventDefault();
+          this.#snapTo(0);
+          return;
+        } else if (event.key === "End" && !loop) {
+          event.preventDefault();
+          this.#snapTo(count - 1);
+          return;
+        }
+        if (delta !== 0) {
+          event.preventDefault();
+          this.#snapTo(Math.round(this.#position.target) + delta);
+        }
+      },
+      { signal: this.#abort.signal },
     );
 
     this.#render();
   }
 
+  setCustomContent(custom: boolean): void {
+    this.#customContent = custom;
+    this.#lastCenter = null;
+    this.#render();
+  }
+
   setLabels(labels: readonly string[]): void {
     this.#labels = labels;
+    this.#lastCenter = null;
     this.#render();
   }
 
@@ -127,6 +202,13 @@ export class WheelMotion {
     this.#lastEmitted = index;
     this.#position.to(current, [0.34, 0.92]);
     this.#run();
+  }
+
+  jump(index: number): void {
+    this.#lastEmitted = index;
+    this.#position.jump(clamp(index, 0, Math.max(0, this.options.count - 1)));
+    this.#lastCenter = null;
+    this.#render();
   }
 
   selectSlotOffset(offsetFromCenter: number): void {
@@ -146,11 +228,11 @@ export class WheelMotion {
     return base + diff;
   }
 
-  #snapTo(rawTarget: number): void {
+  #snapTo(rawTarget: number, response: readonly [number, number] = [0.34, 0.92]): void {
     const { count, loop } = this.options;
     const snapped = Math.round(rawTarget);
     const target = loop ? snapped : clamp(snapped, 0, Math.max(0, count - 1));
-    this.#position.to(target, [0.34, 0.92]);
+    this.#position.to(target, response);
     this.#emit(wrap(target, Math.max(1, count)));
     this.#run();
   }
@@ -181,30 +263,50 @@ export class WheelMotion {
     if (count <= 0) return;
     const pos = this.#position.value;
     const center = Math.round(pos);
+    const slotMapChanged =
+      this.#lastCenter !== center || this.#lastCount !== count || this.#lastLoop !== loop;
+    const mappedIndices: number[] | null =
+      this.#customContent && slotMapChanged && this.options.onSlotItemsChange
+        ? new Array<number>(this.#slots.length)
+        : null;
+
     for (let i = 0; i < this.#slots.length; i++) {
       const slot = this.#slots[i]!;
       const virtualIndex = center + (i - halfSlots);
       const outOfBounds = !loop && (virtualIndex < 0 || virtualIndex >= count);
       if (outOfBounds) {
+        if (mappedIndices) mappedIndices[i] = -1;
         slot.style.opacity = "0";
         slot.style.pointerEvents = "none";
         continue;
       }
       const delta = virtualIndex - pos;
-      const theta = clamp(delta * stepAngle, -1.45, 1.45);
+      const theta = clamp(delta * stepAngle, -1.48, 1.48);
       const y = Math.sin(theta) * radius;
       const cosT = Math.cos(theta);
-      const scale = 0.86 + 0.14 * cosT;
-      const fade = Math.max(0, 1 - Math.max(0, (Math.abs(delta) - 2.1) / 1.6));
-      const opacity = Math.pow(cosT, 1.55) * fade;
+      const scale = 0.84 + 0.16 * cosT;
+      const fade = Math.max(0, 1 - Math.max(0, (Math.abs(delta) - 2.2) / 2.2));
+      const opacity = Math.pow(cosT, 1.7) * fade;
       const realIndex = wrap(virtualIndex, count);
 
-      slot.textContent = this.#labels[realIndex] ?? "";
+      if (mappedIndices) {
+        mappedIndices[i] = realIndex;
+      } else if (!this.#customContent) {
+        slot.textContent = this.#labels[realIndex] ?? "";
+      }
+
       slot.dataset["offset"] = String(virtualIndex - center);
       slot.toggleAttribute("data-selected", Math.abs(delta) < 0.45);
-      slot.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) perspective(420px) rotateX(${(-theta).toFixed(3)}rad) scale(${scale.toFixed(3)})`;
+      slot.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) perspective(460px) rotateX(${(-theta).toFixed(3)}rad) scale(${scale.toFixed(3)})`;
       slot.style.opacity = opacity.toFixed(3);
-      slot.style.pointerEvents = opacity > 0.1 ? "auto" : "none";
+      slot.style.pointerEvents = opacity > 0.08 ? "auto" : "none";
+    }
+
+    if (slotMapChanged) {
+      this.#lastCenter = center;
+      this.#lastCount = count;
+      this.#lastLoop = loop;
+      if (mappedIndices) this.options.onSlotItemsChange?.(mappedIndices);
     }
   }
 
@@ -213,6 +315,7 @@ export class WheelMotion {
   }
 
   remove(): void {
+    window.clearTimeout(this.#wheelSnapTimer);
     this.#stopDrag();
     this.#abort.abort();
   }

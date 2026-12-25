@@ -6,7 +6,10 @@ export const docCategories: readonly DocCategory[] = [
   { id: "navigation", title: "Навигация и панели" },
   { id: "inputs", title: "Ввод и управление" },
   { id: "pickers", title: "Выбор значений" },
+  { id: "indicators", title: "Индикаторы" },
   { id: "overlays", title: "Меню и окна" },
+  { id: "resources", title: "Ресурсы" },
+  { id: "docs", title: "Документация" },
 ];
 
 export const guidePages: readonly DocPage[] = [
@@ -17,32 +20,18 @@ export const guidePages: readonly DocPage[] = [
     title: "Обзор Liquid Glass",
     shortTitle: "Обзор",
     subtitle:
-      "Единое руководство по оптической библиотеке Liquid Glass для Web (React) и Android (Jetpack Compose): как подключать, как использовать каждый компонент и ивент, и как формулировать задачи на добавление новых экранов.",
+      "Оптическая библиотека Liquid Glass для Web (React) и Android (Jetpack Compose): живые компоненты, системные иконки и отдельная документация для каждой платформы.",
     platforms: ["web", "android"],
-    howToRequest: [
-      {
-        label: "Запросить новый экран на Liquid Glass",
-        prompt:
-          "Сделай экран [название экрана] на библиотеке Liquid Glass. Используй материал regular, автоматическую светлую/тёмную тему и живой фон. Все кнопки объедини в GlassGroup, а выбор даты и времени сделай через отдельные компоненты GlassDatePicker и GlassTimePicker.",
-        note: "Уточняйте платформу (Web, Android или обе сразу), чтобы сохранялась совместимость API.",
-      },
-      {
-        label: "Добавить новый ивент (контрол)",
-        prompt:
-          "Добавь новый компонент/ивент [название] в библиотеку Liquid Glass для Web и Android по аналогии с iOS. Сделай его отдельным переиспользуемым компонентом с флагом surface (с карточкой и без), плавной анимацией изменения размера и добавь в лабораторию.",
-        note: "Такая формулировка гарантирует, что контрол можно использовать и отдельно, и внутри Form Sheet.",
-      },
-    ],
     guideSections: [
       {
         heading: "Как устроена библиотека на обеих платформах",
         paragraphs: [
-          "Web-версия (@glass-hq/liquid-glass) рисует преломление, размытие и блики реальной страницы в одном WebGL-шейдере, перечитывая только те тайлы фона, которые изменились. Android-версия (apps/android) использует те же самые оптические рецепты и физику пружин поверх Compose GraphicsLayer и шейдера AGSL (Android 13+).",
+          "Web-версия (@BriitneySpears/liquid-glass) рисует преломление, размытие и блики реальной страницы в одном WebGL-шейдере, перечитывая только те тайлы фона, которые изменились. Android-версия (apps/android) использует те же самые оптические рецепты и физику пружин поверх Compose GraphicsLayer и шейдера AGSL (Android 13+).",
         ],
         table: {
           headers: ["Слой", "Web (React)", "Android (Compose)"],
           rows: [
-            ["Пакет / модуль", "@glass-hq/liquid-glass/react", "apps/android (com.glasshq.liquidglass)"],
+            ["Пакет / модуль", "@BriitneySpears/liquid-glass/react", "apps/android (com.glasshq.liquidglass)"],
             ["Рендер стекла", "WebGL2 + glass.frag", "AGSL RuntimeShader (API 33+)"],
             ["Фолбэк", "Canvas / CSS", "RenderEffect Blur (API 31–32), Overlay (API 28–30)"],
             ["Контекст фона", "Автоматический захват DOM", "GlassBackdropHost + GraphicsLayer"],
@@ -51,53 +40,48 @@ export const guidePages: readonly DocPage[] = [
           ],
         },
       },
-      {
-        heading: "Как пользоваться этой документацией",
-        paragraphs: [
-          "В левом меню собраны все руководства, компоненты и отдельные ивенты. На каждой странице компонента есть живое превью прямо поверх выбранного фона, переключатель платформы Web (React) / Android (Compose), примеры кода с кнопкой копирования, полная таблица параметров и список всех событий (колбэков).",
-          "Отдельный блок «Как просить этот ивент» на каждой странице содержит готовые формулировки — их можно копировать и отправлять, когда нужно быстро встроить компонент в форму, модальное окно или новый экран.",
-        ],
-      },
     ],
   },
   {
+    id: "sf-symbols",
+    kind: "guide",
+    category: "resources",
+    title: "Системные иконки Apple",
+    shortTitle: "Иконки Apple",
+    subtitle:
+      "Каталог системных UI-иконок в стиле SF Symbols для кнопок, тулбаров, таб-баров и меню. Проверяйте их прямо на Liquid Glass, выбирайте толщину линии, стиль заливки и копируйте имя SF, SVG или готовый React JSX.",
+    platforms: ["web", "android"],
+    previewId: "sf-symbols",
+  },
+];
+
+export const documentationPages: readonly DocPage[] = [
+  {
     id: "quickstart-web",
     kind: "guide",
-    category: "start",
-    title: "Быстрый старт: Web (React)",
-    shortTitle: "Старт: Web",
+    category: "docs",
+    title: "Документация: Web (React)",
+    shortTitle: "Web (React)",
     subtitle:
-      "Установка пакета, настройка GlassProvider, выбор материала и темы, и важные правила для корректного захвата фона.",
+      "Установка пакета, настройка GlassProvider, выбор материала и темы, и важные правила для корректного захвата фона в браузере.",
     platforms: ["web"],
-    howToRequest: [
-      {
-        label: "Подключить библиотеку в React-проект",
-        prompt:
-          "Подключи @glass-hq/liquid-glass/react в корень приложения, оберни дерево в GlassProvider с material=\"regular\" и настрой тёмную/светлую тему через color-scheme на html.",
-      },
-      {
-        label: "Настроить режимы Regular и Clear",
-        prompt:
-          "Добавь переключатель материала стекла Regular / Clear и цвета акцента (tint) через пропсы GlassProvider и отдельных кнопок GlassButton.",
-      },
-    ],
     guideSections: [
       {
         heading: "1. Установка и запуск репозитория",
         paragraphs: [
-          "Пакет не имеет внешних runtime-зависимостей и работает в любом современном браузере. Внутри монорепозитория библиотека и лаборатория запускаются через Bun / Vite.",
+          "Пакет не имеет внешних runtime-зависимостей и работает в любом современном браузере. Внутри монорепозитория библиотека и сайт запускаются через Bun / Vite.",
         ],
         codeBlocks: [
           {
             title: "Установка пакета",
             language: "bash",
-            code: `npm install @glass-hq/liquid-glass`,
+            code: `npm install @BriitneySpears/liquid-glass`,
           },
           {
-            title: "Локальный запуск лаборатории из репозитория",
+            title: "Локальный запуск из репозитория",
             language: "bash",
             code: `bun install
-bun run dev      # запускает лабораторию и документацию на порту 3000
+bun run dev      # запускает сайт с документацией на порту 3000
 bun run build    # собирает библиотеку и сайт
 bun run check    # проверка форматирования, линтера и типов`,
           },
@@ -112,7 +96,7 @@ bun run check    # проверка форматирования, линтера
           {
             title: "App.tsx",
             language: "tsx",
-            code: `import { GlassButton, GlassProvider, GlassSurface } from "@glass-hq/liquid-glass/react";
+            code: `import { GlassButton, GlassProvider, GlassSurface } from "@BriitneySpears/liquid-glass/react";
 
 export function App() {
   return (
@@ -148,24 +132,12 @@ export function App() {
   {
     id: "quickstart-android",
     kind: "guide",
-    category: "start",
-    title: "Быстрый старт: Android (Compose)",
-    shortTitle: "Старт: Android",
+    category: "docs",
+    title: "Документация: Android (Compose)",
+    shortTitle: "Android (Compose)",
     subtitle:
       "Как устроено Android-приложение на Jetpack Compose, как оборачивать экраны в GlassBackdropHost и как собирать APK через GitHub Actions.",
     platforms: ["android"],
-    howToRequest: [
-      {
-        label: "Собрать новый экран в Android-приложении",
-        prompt:
-          "Создай новый экран в apps/android внутри GlassBackdropHost. В качестве фона передай изображение или градиент в слот backdrop, а поверх размести компоненты GlassSurface, GlassButton и GlassFormSheetOverlay.",
-      },
-      {
-        label: "Обновить или проверить сборку APK",
-        prompt:
-          "Проверь Kotlin-код в apps/android на отсутствие ошибок компиляции (неявные receiver вроде density внутри withTransform и конфликты имён с stdlib) и убедись, что workflow .github/workflows/android.yml соберёт debug APK.",
-      },
-    ],
     guideSections: [
       {
         heading: "1. Структура Android-проекта",
@@ -194,7 +166,7 @@ export function App() {
         ],
         codeBlocks: [
           {
-            title: "MainActivity / LabScreen.kt",
+            title: "MainActivity / Screen.kt",
             language: "kotlin",
             code: `val theme = GlassThemeConfig(
     material = GlassMaterial.Regular,

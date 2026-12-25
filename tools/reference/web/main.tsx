@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { glassDrawn } from "@glass-hq/liquid-glass";
+import { glassDrawn } from "@BriitneySpears/liquid-glass";
 import {
   GlassButton,
   GlassGroup,
@@ -24,7 +24,7 @@ import {
   GlassTabBar,
   GlassToolbar,
   GlassToolbarButton,
-} from "@glass-hq/liquid-glass/react";
+} from "@BriitneySpears/liquid-glass/react";
 
 const keys = new URLSearchParams(location.search);
 const option = (key: string, fallback: string) => keys.get(key) ?? fallback;

@@ -116,6 +116,10 @@ export class Renderer {
   #version = 0;
   #clock = 0;
   #compiled = false;
+  readonly #boxes = new Float32Array(maxShapes * 4);
+  readonly #radii = new Float32Array(maxShapes * 4);
+  readonly #cosines = new Float32Array(4);
+  readonly #fringeAxis = new Float32Array(2);
   /** The GPU went away, and may come back. */
   lost = false;
 
@@ -467,13 +471,20 @@ export class Renderer {
     gl.disable(gl.BLEND);
     this.#soften(backdrop);
     const shapes = Math.min(maxShapes, frame.shapes.length / shapeSize);
-    const boxes = new Float32Array(maxShapes * 4);
-    const radii = new Float32Array(maxShapes * 4);
+    const boxes = this.#boxes;
+    const radii = this.#radii;
     for (let index = 0; index < shapes; index++) {
       const from = index * shapeSize;
       boxes.set(frame.shapes.subarray(from, from + 4), index * 4);
       radii.set(frame.shapes.subarray(from + 4, from + 8), index * 4);
     }
+    const highlightSpread = recipe[at.highlightSpread]!;
+    const fringeAngle = recipe[at.fringeAngle]!;
+    this.#cosines[0] = Math.cos(recipe[at.rimSpread]!);
+    this.#cosines[1] = Math.cos(highlightSpread);
+    this.#cosines[2] = Math.cos(highlightSpread * 0.65);
+    this.#fringeAxis[0] = Math.sin(fringeAngle);
+    this.#fringeAxis[1] = Math.cos(fringeAngle);
     const pixel = 1 / pixelRatio;
     const uniforms = {
       uBackdrop: 0,
@@ -513,6 +524,8 @@ export class Renderer {
         frame.dark,
       ),
       uTintOut: frame.dark ? 0 : 1,
+      uCosines: this.#cosines,
+      uFringeAxis: this.#fringeAxis,
     };
     if (frame.meter) this.#measure(frame.id, backdrop, boxes, shapes, uniforms.uMap);
 

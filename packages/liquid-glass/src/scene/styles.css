@@ -102,7 +102,11 @@
     &[data-disabled] {
       opacity: 0.5;
     }
+    &:focus,
     &:focus-visible {
+      outline: none;
+    }
+    :root[data-lg-keyboard] &:focus-visible {
       outline: var(--lg-focus-ring, 2px solid light-dark(#0088ff, #0091ff));
       outline-offset: 2px;
     }
@@ -626,41 +630,94 @@
     }
   }
 
-  :where([data-lg-time-picker]) {
+  :where([data-lg-time-picker], [data-lg-picker-view]) {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    height: 196px;
-    padding: 0 12px;
+    gap: 2px;
+    height: 236px;
+    padding: 0 16px;
+    max-width: 100%;
     user-select: none;
     -webkit-user-select: none;
   }
 
+  :where([data-lg-time-picker][data-format="12h"]) {
+    padding: 0 14px;
+    & [data-lg-wheel]:not([data-lg-time-ampm]) {
+      width: 68px;
+    }
+  }
+
+  :where([data-lg-picker-view]) {
+    min-width: min(360px, 100%);
+  }
+
+  :where([data-lg-picker-columns]) {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 100%;
+    padding: 0 12px;
+  }
+
   :where([data-lg-wheel-bar]) {
     position: absolute;
-    inset-inline: 6px;
+    inset-inline: 2px;
     top: 50%;
-    height: 36px;
+    height: 40px;
     translate: 0 -50%;
     border-radius: 999px;
     pointer-events: none;
-    background: light-dark(rgb(120 120 128 / 0.14), rgb(255 255 255 / 0.16));
+    background: light-dark(rgb(120 120 128 / 0.13), rgb(255 255 255 / 0.11));
     box-shadow:
-      inset 0 0.5px 0 rgb(255 255 255 / 0.45),
-      inset 0 -0.5px 0 rgb(0 0 0 / 0.12);
+      inset 0 1px 0 light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.16)),
+      inset 0 -1px 0 light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.18));
   }
 
   :where([data-lg-wheel]) {
     position: relative;
-    width: 68px;
+    z-index: 1;
+    width: 78px;
     height: 100%;
     overflow: hidden;
+    outline: none;
     touch-action: none;
     cursor: grab;
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      #000 20%,
+      #000 80%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      #000 20%,
+      #000 80%,
+      transparent 100%
+    );
     &:active {
       cursor: grabbing;
+    }
+    :root[data-lg-keyboard] &:focus-visible {
+      outline: var(--lg-focus-ring, 2px solid light-dark(#0088ff, #0091ff));
+      outline-offset: -2px;
+      border-radius: 14px;
+    }
+  }
+
+  :where([data-lg-wheel][data-lg-time-ampm]) {
+    width: 62px;
+    margin-left: 4px;
+    & [data-lg-wheel-item] {
+      font-size: 19px;
+      letter-spacing: 0.01em;
     }
   }
 
@@ -670,31 +727,45 @@
     left: 0;
     top: 50%;
     width: 100%;
-    height: 36px;
-    margin-top: -18px;
+    height: 40px;
+    margin-top: -20px;
     border: 0;
-    padding: 0;
+    padding: 0 6px;
     background: none;
-    color: inherit;
+    color: light-dark(rgb(0 0 0 / 0.56), rgb(235 235 245 / 0.44));
     font: inherit;
-    font-size: 22px;
+    font-size: 23px;
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
     cursor: pointer;
     transform-origin: center center;
+    transition: color 0.14s ease;
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
     &[data-selected] {
-      font-weight: 600;
+      color: light-dark(#000000, #ffffff);
+      font-weight: 500;
     }
   }
 
   :where([data-lg-wheel-colon]) {
     position: relative;
     z-index: 1;
+    width: 14px;
+    text-align: center;
     font-size: 22px;
     font-weight: 600;
-    padding-bottom: 2px;
+    line-height: 1;
+    padding-bottom: 3px;
     opacity: 0.72;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
   }
 
   :where([data-lg-date-picker]) {
@@ -711,15 +782,203 @@
     gap: 8px;
   }
 
-  :where([data-lg-cal-title]) {
+  :where([data-lg-cal-title-btn]) {
+    appearance: none;
+    border: 0;
+    margin: 0;
+    margin-inline-start: -8px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
     font-size: 16px;
     font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition:
+      background 0.16s ease,
+      opacity 0.14s ease,
+      transform 0.14s ease;
+    &:hover {
+      background: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.1));
+    }
+    &:active {
+      opacity: 0.7;
+      transform: scale(0.97);
+    }
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+    :root[data-lg-keyboard] &:focus-visible {
+      outline: var(--lg-focus-ring, 2px solid light-dark(#0088ff, #0091ff));
+      outline-offset: 2px;
+    }
+    & > svg {
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: var(--lg-picker-accent, #0088ff);
+      stroke-width: 2.3;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    &[data-open] > svg {
+      transform: rotate(90deg);
+    }
+  }
+
+  :where([data-lg-cal-wheels]) {
+    & [data-lg-picker-view] {
+      width: 100%;
+      min-width: 0;
+      height: 216px;
+      padding: 0 4px;
+      box-sizing: border-box;
+    }
+    & [data-lg-picker-columns] {
+      padding: 0 4px;
+      gap: 4px;
+    }
+    & [data-lg-wheel-item] {
+      font-size: 20px;
+    }
+  }
+
+  :where([data-lg-cal-stage]) {
+    position: relative;
+  }
+
+  :where([data-lg-cal-pane]) {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transform-origin: center top;
+    transition:
+      opacity 0.34s cubic-bezier(0.32, 0.72, 0, 1),
+      transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+    &[data-lg-cal-pane="calendar"]:not([data-active]) {
+      position: absolute;
+      inset: 0 0 auto 0;
+      opacity: 0;
+      transform: scale(0.92);
+      pointer-events: none;
+    }
+    &[data-lg-cal-pane="wheels"]:not([data-active]) {
+      position: absolute;
+      inset: 0 0 auto 0;
+      opacity: 0;
+      transform: scale(1.06);
+      pointer-events: none;
+    }
+    &[data-active] {
+      position: relative;
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  :where([data-lg-cal-track]) {
+    position: relative;
+    overflow: hidden;
+  }
+
+  :where([data-lg-cal-month]) {
+    will-change: transform, opacity;
+  }
+
+  :where([data-lg-cal-month="in"][data-dir="next"]) {
+    animation: lg-cal-in-next 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  :where([data-lg-cal-month="in"][data-dir="prev"]) {
+    animation: lg-cal-in-prev 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  :where([data-lg-cal-month="out"]) {
+    position: absolute;
+    inset: 0 0 auto 0;
+    pointer-events: none;
+    &[data-dir="next"] {
+      animation: lg-cal-out-next 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    &[data-dir="prev"] {
+      animation: lg-cal-out-prev 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+  }
+
+  @keyframes lg-cal-in-next {
+    from {
+      opacity: 0;
+      transform: translateX(26px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes lg-cal-out-next {
+    from {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateX(-26px);
+    }
+  }
+
+  @keyframes lg-cal-in-prev {
+    from {
+      opacity: 0;
+      transform: translateX(-26px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes lg-cal-out-prev {
+    from {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateX(26px);
+    }
   }
 
   :where([data-lg-cal-nav]) {
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  :where([data-lg-cal-arrows]) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 62px;
+    transform-origin: right center;
+    transition:
+      width 0.34s cubic-bezier(0.32, 0.72, 0, 1),
+      margin-inline-start 0.34s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.24s ease,
+      transform 0.34s cubic-bezier(0.32, 0.72, 0, 1);
+    &[data-hidden] {
+      width: 0;
+      margin-inline-start: -6px;
+      opacity: 0;
+      transform: scale(0.75);
+      pointer-events: none;
+    }
   }
 
   :where([data-lg-cal-today]) {
@@ -733,6 +992,7 @@
     --lg-button-height: 28px;
     --lg-button-padding: 0px;
     width: 28px;
+    flex-shrink: 0;
     & svg {
       width: 16px;
       height: 16px;
@@ -758,9 +1018,13 @@
   }
 
   :where([data-lg-cal-day]) {
+    position: relative;
+    isolation: isolate;
     appearance: none;
     border: 0;
+    width: 34px;
     height: 34px;
+    justify-self: center;
     border-radius: 999px;
     background: transparent;
     color: inherit;
@@ -769,23 +1033,53 @@
     font-weight: 500;
     cursor: pointer;
     transition:
-      background 0.18s ease,
-      color 0.18s ease,
-      transform 0.14s ease;
-    &:hover {
+      color 0.2s ease,
+      transform 0.16s cubic-bezier(0.32, 0.72, 0, 1);
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      opacity: 0;
+      transform: scale(0.68);
       background: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.12));
+      transition:
+        transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
+        opacity 0.2s ease,
+        background-color 0.2s ease;
+    }
+    &:hover::before {
+      opacity: 1;
+      transform: scale(1);
     }
     &:active {
-      transform: scale(0.92);
+      transform: scale(0.9);
+    }
+    &:disabled {
+      opacity: 0.26;
+      pointer-events: none;
+    }
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+    :root[data-lg-keyboard] &:focus-visible {
+      outline: var(--lg-focus-ring, 2px solid light-dark(#0088ff, #0091ff));
+      outline-offset: -2px;
     }
     &[data-today] {
       color: var(--lg-picker-accent, #0088ff);
       font-weight: 600;
     }
     &[data-selected] {
-      background: var(--lg-picker-accent, #0088ff);
       color: #fff;
       font-weight: 600;
+      &::before {
+        opacity: 1;
+        transform: scale(1);
+        background: var(--lg-picker-accent, #0088ff);
+      }
     }
   }
 
@@ -800,6 +1094,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
   }
 
   :where([data-lg-color-title]) {
@@ -807,22 +1102,94 @@
     font-weight: 600;
   }
 
-  :where([data-lg-color-badge]) {
+  :where([data-lg-color-head-actions]) {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+  }
+
+  :where([data-lg-color-eyedropper]) {
+    appearance: none;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.1));
+    color: inherit;
+    display: inline-grid;
+    place-items: center;
+    cursor: pointer;
+    transition:
+      background 0.16s ease,
+      transform 0.14s ease;
+    &:hover {
+      background: light-dark(rgb(0 0 0 / 0.11), rgb(255 255 255 / 0.18));
+    }
+    &:active {
+      transform: scale(0.92);
+    }
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+    :root[data-lg-keyboard] &:focus-visible {
+      outline: var(--lg-focus-ring, 2px solid light-dark(#0088ff, #0091ff));
+      outline-offset: 2px;
+    }
+    & > svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+
+  :where([data-lg-color-badge]) {
+    appearance: none;
+    border: 0;
+    margin: 0;
+    padding: 4px 10px 4px 4px;
+    border-radius: 999px;
+    background: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.1));
+    color: inherit;
+    font: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     font-size: 13px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-    opacity: 0.85;
+    cursor: pointer;
+    transition:
+      background 0.16s ease,
+      transform 0.14s ease;
+    &:hover {
+      background: light-dark(rgb(0 0 0 / 0.11), rgb(255 255 255 / 0.18));
+    }
+    &:active {
+      transform: scale(0.96);
+    }
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+    :root[data-lg-keyboard] &:focus-visible {
+      outline: var(--lg-focus-ring, 2px solid light-dark(#0088ff, #0091ff));
+      outline-offset: 2px;
+    }
   }
 
   :where([data-lg-color-preview]) {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     background: var(--lg-swatch, #0088ff);
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16);
   }
 
   :where([data-lg-color-grid]) {
@@ -840,12 +1207,23 @@
     background: var(--lg-swatch);
     cursor: pointer;
     position: relative;
+    transition: transform 0.12s ease;
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+    :root[data-lg-keyboard] &:focus-visible {
+      z-index: 2;
+      outline: 2px solid #fff;
+      outline-offset: -2px;
+    }
     &[data-selected] {
       z-index: 1;
-      outline: 2.5px solid #fff;
-      outline-offset: -2.5px;
-      border-radius: 4px;
-      box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+      border-radius: 5px;
+      transform: scale(1.08);
+      box-shadow:
+        inset 0 0 0 2px #fff,
+        0 0 0 1.5px rgb(0 0 0 / 0.45);
     }
   }
 
@@ -860,6 +1238,23 @@
     height: 150px;
     border-radius: 16px;
     background: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, var(--lg-hue, #0088ff));
+    box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.14));
+  }
+
+  :where([data-lg-color-hue-wrap]) {
+    width: 100%;
+    padding-top: 2px;
+  }
+
+  :where([data-lg-color-gradient-slider]) {
+    width: 100%;
+    & > [data-lg-track] {
+      height: 12px;
+      box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.18));
+    }
+    & [data-lg-fill] {
+      opacity: 0;
+    }
   }
 
   :where([data-lg-color-channel]) {
@@ -874,6 +1269,41 @@
     font-size: 12px;
     opacity: 0.72;
     font-variant-numeric: tabular-nums;
+  }
+
+  :where([data-lg-color-hex-row]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0.85;
+  }
+
+  :where([data-lg-color-hex-input]) {
+    width: 96px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.16));
+    background: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.09));
+    color: inherit;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    text-transform: uppercase;
+    outline: none;
+    transition:
+      border-color 0.15s ease,
+      background 0.15s ease;
+    &:focus {
+      border-color: light-dark(#0088ff, #0a84ff);
+      background: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.14));
+    }
   }
 
   :where([data-lg-color-swatches]) {
@@ -903,10 +1333,290 @@
     &:active {
       transform: scale(0.9);
     }
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+    :root[data-lg-keyboard] &:focus-visible {
+      outline: var(--lg-focus-ring, 2px solid light-dark(#0088ff, #0091ff));
+      outline-offset: 2px;
+    }
     &[data-selected] {
       box-shadow:
         0 0 0 2px light-dark(#fff, #1c1c1e),
         0 0 0 4px var(--lg-swatch);
+    }
+  }
+
+  /* ---- Activity Indicator (8-spoke iOS spinner) ---- */
+
+  :where([data-lg-spinner]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: light-dark(rgb(60 60 67 / 0.65), rgb(235 235 245 / 0.62));
+    transition: opacity 0.2s ease;
+    &[data-hidden] {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  :where([data-lg-spinner-spoke]) {
+    opacity: 0.25;
+  }
+
+  :where([data-lg-spinner][data-animating] [data-lg-spinner-spoke]) {
+    animation: lg-spinner-fade 0.8s linear infinite;
+    animation-delay: calc(-0.8s + var(--lg-spoke, 0) * 0.1s);
+  }
+
+  @keyframes lg-spinner-fade {
+    0% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0.18;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where([data-lg-spinner][data-animating] [data-lg-spinner-spoke]) {
+      animation: none;
+      opacity: calc(0.28 + var(--lg-spoke, 0) * 0.08);
+    }
+  }
+
+  /* ---- Alert Dialog (UIAlertController) ---- */
+
+  :where([data-lg-alert-dialog]) {
+    box-sizing: border-box;
+    width: min(300px, calc(100vw - 36px));
+    max-width: calc(100vw - 36px);
+    padding: 0;
+    margin: auto;
+    border: 0;
+    background: none;
+    color: inherit;
+    overflow: visible;
+    outline: none;
+    opacity: 0;
+    scale: 1.06;
+    transition:
+      opacity 0.2s ease,
+      scale 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+    &[data-phase="open"] {
+      opacity: 1;
+      scale: 1;
+    }
+    &[data-phase="closing"] {
+      opacity: 0;
+      scale: 0.96;
+      pointer-events: none;
+      transition-duration: 0.2s;
+    }
+    &::backdrop {
+      background: light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.34));
+      opacity: 0;
+      transition: opacity 0.22s ease;
+    }
+    &[data-phase="open"]::backdrop {
+      opacity: 1;
+    }
+    &[data-phase="closing"]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  :where([data-lg-alert]) {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 34px;
+    padding: 22px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    text-align: left;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    &[data-title-only] {
+      padding-top: 24px;
+      gap: 22px;
+    }
+  }
+
+  :where([data-lg-alert-header]) {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 10px;
+  }
+
+  :where([data-lg-alert-title]) {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.24;
+    color: light-dark(#000000, #ffffff);
+    [data-lg-tone="dark"] & {
+      color: #ffffff;
+    }
+    [data-lg-tone="light"] & {
+      color: #000000;
+    }
+  }
+
+  :where([data-lg-alert-message]) {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.32;
+    letter-spacing: -0.01em;
+    color: light-dark(rgb(60 60 67 / 0.72), rgb(235 235 245 / 0.62));
+    [data-lg-tone="dark"] & {
+      color: rgb(235 235 245 / 0.62);
+    }
+    [data-lg-tone="light"] & {
+      color: rgb(60 60 67 / 0.72);
+    }
+  }
+
+  :where([data-lg-alert-input]) {
+    width: calc(100% - 8px);
+    margin: 0 auto;
+    box-sizing: border-box;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.14));
+    background: light-dark(rgb(120 120 128 / 0.1), rgb(255 255 255 / 0.08));
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+    outline: none;
+    touch-action: auto;
+    -webkit-user-select: text;
+    user-select: text;
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease,
+      background-color 140ms ease;
+    &::placeholder {
+      color: light-dark(rgb(60 60 67 / 0.48), rgb(235 235 245 / 0.42));
+    }
+    &:focus {
+      border-color: var(--lg-alert-accent, #0a84ff);
+      box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--lg-alert-accent, #0a84ff) 28%, transparent);
+      background: light-dark(rgb(255 255 255 / 0.75), rgb(0 0 0 / 0.34));
+    }
+  }
+
+  :where([data-lg-alert-actions]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    &[data-count="2"]:not([data-stacked]) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+    }
+  }
+
+  :where([data-lg-alert-btn]) {
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
+    border: 0;
+    margin: 0;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 16px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-family: inherit;
+    font-size: 16.5px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    background: light-dark(rgb(120 120 128 / 0.14), rgb(255 255 255 / 0.12));
+    color: light-dark(#000000, #ffffff);
+    transition:
+      background-color 140ms ease,
+      filter 140ms ease,
+      opacity 140ms ease;
+
+    [data-lg-alert-actions][data-stacked] & {
+      border-radius: 999px;
+    }
+
+    [data-lg-tone="dark"] & {
+      background: rgb(255 255 255 / 0.12);
+      color: #ffffff;
+    }
+
+    [data-lg-tone="light"] & {
+      background: rgb(120 120 128 / 0.14);
+      color: #000000;
+    }
+
+    &:hover:not(:disabled) {
+      filter: brightness(1.12);
+    }
+
+    &[data-lg-pressed] {
+      filter: brightness(1.22);
+    }
+
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+
+    :root[data-lg-keyboard] &:focus-visible {
+      outline: 2px solid var(--lg-alert-accent, #0a84ff);
+      outline-offset: 2px;
+    }
+
+    &[data-style="preferred"] {
+      background: var(--lg-alert-accent, #0a84ff);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    &[data-style="destructive"] {
+      background: light-dark(rgb(120 120 128 / 0.14), rgb(255 255 255 / 0.12));
+      color: light-dark(#ff3b30, #ff453a);
+      font-weight: 500;
+      [data-lg-tone="dark"] & {
+        background: rgb(255 255 255 / 0.12);
+        color: #ff453a;
+      }
+      [data-lg-tone="light"] & {
+        background: rgb(120 120 128 / 0.14);
+        color: #ff3b30;
+      }
+    }
+
+    &[data-style="cancel"] {
+      font-weight: 500;
+    }
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
     }
   }
 }

@@ -15,8 +15,8 @@ export default defineConfig({
   resolve: {
     dedupe: ["react", "react-dom"],
     alias: [
-      { find: /^@glass-hq\/liquid-glass\/react$/, replacement: library("react/index.ts") },
-      { find: /^@glass-hq\/liquid-glass$/, replacement: library("index.ts") },
+      { find: /^@BriitneySpears\/liquid-glass\/react$/, replacement: library("react/index.ts") },
+      { find: /^@BriitneySpears\/liquid-glass$/, replacement: library("index.ts") },
     ],
   },
 });

@@ -6,7 +6,10 @@ export type DocCategoryId =
   | "navigation"
   | "inputs"
   | "pickers"
-  | "overlays";
+  | "indicators"
+  | "overlays"
+  | "resources"
+  | "docs";
 
 export interface DocCategory {
   readonly id: DocCategoryId;
@@ -24,12 +27,6 @@ export interface EventRow {
   readonly name: string;
   readonly signature: string;
   readonly description: string;
-}
-
-export interface PromptExample {
-  readonly label: string;
-  readonly prompt: string;
-  readonly note?: string | undefined;
 }
 
 export interface CodeBlock {
@@ -71,7 +68,6 @@ export interface DocPage {
   /** Matches key in interactive lab `components` when present */
   readonly labKey?: string | undefined;
   readonly previewId?: string | undefined;
-  readonly howToRequest: readonly PromptExample[];
   readonly web?: PlatformDoc | undefined;
   readonly android?: PlatformDoc | undefined;
   readonly guideSections?: readonly GuideSection[] | undefined;
